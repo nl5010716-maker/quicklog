@@ -1,4 +1,4 @@
-﻿package com.sea.quicklog
+package com.sea.quicklog
 
 import android.content.Context
 import android.content.SharedPreferences

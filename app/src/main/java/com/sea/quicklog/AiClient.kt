@@ -1,4 +1,4 @@
-﻿package com.sea.quicklog
+package com.sea.quicklog
 
 import android.os.Handler
 import android.os.Looper
