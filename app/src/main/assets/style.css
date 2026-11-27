@@ -1,0 +1,182 @@
+/**
+ * Copyright (C) 2020 Wasabeef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+@charset "UTF-8";
+
+/* ===== PATCH(QuickLog): 基础版式 ===== */
+html {
+  height: 100%;
+}
+
+body {
+  overflow: scroll;
+  display: table;
+  table-layout: fixed;
+  width: 100%;
+  min-height: 100%;
+  background-color: #FFFFFF;
+}
+
+#editor {
+  display: table-cell;
+  outline: 0px solid transparent;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+  line-height: 1.5;
+}
+
+#editor[placeholder]:empty:not(:focus):before {
+  content: attr(placeholder);
+  opacity: .5;
+}
+
+/* ===== PATCH(QuickLog v2.2): 深色模式已整体删除 =====
+    深色模式当初只在原生界面生效、编辑器文档背景一直没跟着变，属于「半残」功能，
+    按用户要求直接去掉；界面固定浅色，这里不再有任何深色相关规则。 */
+
+/* ===== PATCH(QuickLog): 日志条目容器 =====
+    每条日志一个 div.ql-entry，flow-root 建立 BFC：
+    浮动图片被关在自己的日志里，再高也不会串到其他日期；
+    条目内部的「行 div」保证回车换行仍留在条目内，可以贴着图片继续写 */
+#editor > div,
+#editor .ql-entry {
+  display: flow-root;
+}
+
+#editor .ql-entry {
+  margin: 2px 0 0;
+}
+
+#editor .ql-line {
+  display: block;
+}
+
+/* ===== PATCH(QuickLog): 粗体只加字重，绝不带颜色 =====
+    有些内核在 bold 时会把 color 一起写成内联样式，导致黑字看着发灰；
+    这里明确让 b/strong 只继承颜色。字号三档本身不加粗，这条只管用户手动加粗。 */
+#editor b,
+#editor strong {
+  color: inherit;
+  font-weight: 700;
+}
+
+/* ===== PATCH(QuickLog): 字号三档的真实尺寸 =====
+    execCommand("fontSize") 只产出 <font size=N>，真正的像素在这里定。
+    三档用 size 2 / 4 / 6 → 14 / 18 / 30px，肉眼一眼能看出差别；
+    size 3 / 5 保留确定值，兼容 v2.6 存下来的老日志（原来 17 / 24px）。
+    不加粗、不碰 color —— 大档只是字更大，字色跟着上下文走。
+    顺手把 text-size-adjust 钉死，免得 WebView 的自动字号调整把 px 抹平。 */
+html,
+body,
+#editor,
+#editor * {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+#editor font[size="2"] {
+  font-size: 14px;
+}
+
+/* v2.6 的「标准」档，老日志里存着，别让它们突然变小 */
+#editor font[size="3"] {
+  font-size: 17px;
+}
+
+#editor font[size="4"] {
+  font-size: 18px;
+}
+
+#editor font[size="5"] {
+  font-size: 22px;
+}
+
+#editor font[size="6"] {
+  font-size: 30px;
+}
+
+/* ===== PATCH(QuickLog): 编辑器内图片 ===== */
+#editor img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+
+#editor img.ql-img-active {
+  outline: 2px dashed #3B82F6;
+  outline-offset: 2px;
+}
+
+/* ===== PATCH(QuickLog): 杂志式图文环绕 =====
+    靠左/靠右 = float，文字自动贴着图片绕排，图片多高就绕几行；
+    margin-bottom 由 JS 按「最少 5 行」补足，保证图片旁边始终有足够行数可写。
+    独占一行 = display:block，文字只在图片下方（原 v1.x 行为）。 */
+#editor img[data-float="left"], #editor img.ql-fl {
+  float: left;
+  margin: 3px 12px 6px 0;
+}
+
+#editor img[data-float="right"], #editor img.ql-fr {
+  float: right;
+  margin: 3px 0 6px 12px;
+}
+
+#editor img[data-float="none"], #editor img.ql-own {
+  float: none;
+  display: block;
+  margin: 6px 0 8px;
+}
+
+/* ===== PATCH(QuickLog): 日志分割线（派生显示线，不是字符） =====
+    只要是「以标准灰色时间戳开头的日志块」，它上方就有一条淡色细线；
+    改掉时间戳格式 / 删掉这条日志，线自动消失。开关只控制显示，不碰数据。 */
+:root {
+  --ql-div-color: #E4E6EB;
+}
+
+#editor > .ql-log::before {
+  content: "";
+  display: block;
+  height: 0;
+  border-top: 1.5px solid var(--ql-div-color);
+  margin: 14px 0 10px;
+}
+
+body.ql-nodiv #editor > .ql-log::before {
+  display: none;
+}
+
+/* ===== PATCH(QuickLog v2.4): 选中文字后浮出的「问 AI」小按钮 =====
+    视口底部居中，正文最下面那条（原生）工具栏的正上方；
+    底色跟 App 主题色走（宿主调 RE.setAccent 写进来），没设置就用蓝色兜底。 */
+#ql-ai-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: none;
+  padding: 7px 15px;
+  border-radius: 999px;
+  background: var(--ql-accent, #3B82F6);
+  color: #FFFFFF;
+  font-size: 14px;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .18);
+}

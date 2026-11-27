@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <link rel="stylesheet" type="text/css" href="../app/src/main/assets/normalize.css">
+  <link rel="stylesheet" type="text/css" href="../app/src/main/assets/style.css">
+  <title>pending</title>
+</head>
+<body>
+<!--
+  字号三档回归测试（小 14px / 中 18px / 大 30px）。
+  必须按 App 的真实链路调用：点原生按钮前 Java 层 exec RE.prepareInsert()，
+  JS 侧 RE.setFontSize() 会先 restorerange() 恢复选区，再 execCommand。
+  少了 prepareInsert，restorerange 会拿不到有效选区而落到文末，测试就假绿/假红了。
+  跑法：tools\run-harness.ps1 同款 Edge headless，看 <title> 里的 JSON，pass 必须为 true。
+-->
+<div id="editor" contenteditable="true"></div>
+<script type="text/javascript" src="../app/src/main/assets/rich_editor.js"></script>
+<script type="text/javascript">
+(function () {
+  var out = { tiers: [2, 4, 6], expectPx: [14, 18, 30] };
+  window.onerror = function (m, s, l) {
+    document.title = JSON.stringify({ error: String(m), line: l, pass: false });
+    return true;
+  };
+
+  function seed(text) {
+    RE.editor.innerHTML = '<div class="ql-entry"><div class="ql-line">' +
+      '<span style="color:#9E9E9E">[Wed 2026-11-07 10:00:00]</span> ' +
+      '<span style="color:#1A1A1A">' + text + '</span></div></div>';
+    return RE.editor.querySelector('.ql-line');
+  }
+  // 点原生按钮前 Java 层做的事：备份当前选区
+  function clickButton() { RE.prepareInsert(); }
+  function pxOf(font) {
+    return font ? Math.round(parseFloat(window.getComputedStyle(font).fontSize)) : null;
+  }
+  function firstFont(line) { return line.querySelector('font[size]'); }
+
+  // A：选中一段文字 → 点档位按钮 → 量这段文字的实际像素
+  out.selected = {};
+  out.tiers.forEach(function (size) {
+    var line = seed('字号样例 ABC');
+    var r = document.createRange();
+    r.selectNodeContents(line.lastElementChild);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    clickButton();
+    RE.setFontSize(String(size));
+    var f = firstFont(line);
+    out.selected['size' + size] = { px: pxOf(f), attr: f ? f.getAttribute('size') : null };
+  });
+
+  // B：折叠光标（正常打字）→ 点档位按钮 → 输入一个字 → 量这个字
+  out.typed = {};
+  out.tiers.forEach(function (size) {
+    var line = seed('\u200B');
+    var tn = line.lastElementChild.firstChild;
+    var r = document.createRange();
+    r.setStart(tn, tn.nodeValue.length); r.collapse(true);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    clickButton();
+    RE.setFontSize(String(size));
+    document.execCommand('insertText', false, 'A');
+    var f = firstFont(line);
+    out.typed['size' + size] = {
+      px: pxOf(f),
+      charWrapped: !!(f && f.textContent.indexOf('A') >= 0)
+    };
+  });
+
+  // C：v2.6 老日志里的 <font size="3"> 不能被新规则改小
+  var legacy = seed('<font size="3">老日志</font>');
+  out.legacySize3 = pxOf(firstFont(legacy));
+
+  // D：连点三档并连续输入，三个字各自独立成档，嵌套不叠加
+  var cyc = seed('\u200B');
+  ['小', '中', '大'].forEach(function (label, i) {
+    var tn = cyc.lastElementChild.firstChild;
+    var r = document.createRange();
+    r.setStart(tn, tn.nodeValue.length); r.collapse(true);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    clickButton();
+    RE.setFontSize(String(out.tiers[i]));
+    document.execCommand('insertText', false, 'X' + i);
+  });
+  var fonts = cyc.querySelectorAll('font[size]');
+  out.cyclingPxs = [];
+  for (var j = 0; j < fonts.length; j++) out.cyclingPxs.push(pxOf(fonts[j]));
+
+  // 断言：三档像素严格递增、选中与折叠光标结果一致、字确实被 <font> 包住
+  var sels = out.tiers.map(function (n) { return out.selected['size' + n].px; });
+  var typs = out.tiers.map(function (n) { return out.typed['size' + n].px; });
+  out.pass =
+    sels.join(',') === out.expectPx.join(',') &&
+    typs.join(',') === out.expectPx.join(',') &&
+    sels[0] < sels[1] && sels[1] < sels[2] &&
+    out.tiers.every(function (n) { return out.typed['size' + n].charWrapped; }) &&
+    out.legacySize3 === 17 &&
+    out.cyclingPxs.length === 3;
+
+  document.title = JSON.stringify(out);
+})();
+</script>
+</body>
+</html>

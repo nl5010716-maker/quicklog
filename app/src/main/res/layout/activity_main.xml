@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F6F7F9">
+
+    <!-- 主内容：搜索栏 + 编辑器 + 常驻栏 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/search_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="#EEF2F7"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="4dp"
+            android:visibility="gone">
+
+            <EditText
+                android:id="@+id/et_search"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="搜索"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:singleLine="true"
+                android:textSize="14sp"
+                android:background="@android:color/transparent" />
+
+            <TextView
+                android:id="@+id/tv_match_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="0/0"
+                android:textSize="12sp"
+                android:textColor="#888888" />
+
+            <Button android:id="@+id/btn_search_list" style="@style/ToolButton" android:text="≡" />
+            <Button android:id="@+id/btn_search_prev" style="@style/ToolButton" android:text="‹" />
+            <Button android:id="@+id/btn_search_next" style="@style/ToolButton" android:text="›" />
+            <Button android:id="@+id/btn_search_close" style="@style/ToolButton" android:text="✕" />
+        </LinearLayout>
+
+        <jp.wasabeef.richeditor.RichEditor
+            android:id="@+id/editor"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:background="#FFFFFF" />
+
+        <View
+            android:id="@+id/bottom_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#E8E8E8" />
+
+        <!-- 常驻栏：4 个固定位置的按钮，v2.7 起每个位置放什么由 HomeDock 决定
+             （默认布局与 v2.6 完全一致：字号 / 字色 / ✏ log新日志 / ☰） -->
+        <LinearLayout
+            android:id="@+id/bottom_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="#FFFFFF"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="6dp">
+
+            <Button
+                android:id="@+id/btn_font_size"
+                style="@style/ToolButton"
+                android:text="标准" />
+
+            <Button
+                android:id="@+id/btn_fore_color"
+                style="@style/ToolButton"
+                android:layout_marginStart="4dp"
+                android:text="字色" />
+
+            <Button
+                android:id="@+id/btn_new_entry"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="8dp"
+                android:layout_weight="1"
+                android:insetTop="4dp"
+                android:insetBottom="4dp"
+                android:text="✏ log新日志"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btn_drawer_toggle"
+                style="@style/ToolButton"
+                android:text="☰"
+                android:textSize="17sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 保存状态小浮标（浮在常驻栏上方，不挤占工具栏）
+         v2.3：挪到左下角 —— 右下角让给「标签 / 待办」常驻按键组，避免叠在一起 -->
+    <TextView
+        android:id="@+id/save_state"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="14dp"
+        android:layout_marginBottom="60dp"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="2dp"
+        android:textSize="11sp"
+        android:textColor="#9E9E9E"
+        android:singleLine="true" />
+
+    <!-- 抽屉面板：悬浮在编辑器之上（不挤压编辑器，收起时不会「蹦两下」） -->
+    <LinearLayout
+        android:id="@+id/drawer_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:orientation="vertical"
+        android:background="@drawable/bg_drawer"
+        android:elevation="12dp"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="10dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="3dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="120dp"
+                android:layout_marginBottom="6dp"
+                android:background="#E2E4E9" />
+        </LinearLayout>
+
+        <TextView style="@style/DrawerSection" android:text="格式" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btn_bold" style="@style/ToolButton" android:text="B" android:textStyle="bold" />
+            <Button android:id="@+id/btn_italic" style="@style/ToolButton" android:text="I" android:textStyle="italic" />
+            <Button android:id="@+id/btn_underline" style="@style/ToolButton" android:text="U" />
+        </LinearLayout>
+
+        <TextView style="@style/DrawerSection" android:text="插入" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btn_image" style="@style/ToolButton" android:text="🖼 图片" />
+        </LinearLayout>
+
+        <TextView style="@style/DrawerSection" android:text="工具" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btn_search" style="@style/ToolButton" android:text="🔍 检索" />
+            <Button android:id="@+id/btn_day" style="@style/ToolButton" android:text="📅 日历" />
+            <Button android:id="@+id/btn_copy" style="@style/ToolButton" android:text="📋 日期复制" />
+        </LinearLayout>
+
+        <TextView style="@style/DrawerSection" android:text="AI" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btn_ai" style="@style/ToolButton" android:text="🤖 AI 助手" />
+            <Button android:id="@+id/btn_ai_web" style="@style/ToolButton" android:text="🌐 网页版" />
+        </LinearLayout>
+
+        <TextView style="@style/DrawerSection" android:text="采样" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btn_sample" style="@style/ToolButton" android:text="🎯 采样成长" />
+            <Button android:id="@+id/btn_sample_plan" style="@style/ToolButton" android:text="⏰ 采样设置" />
+        </LinearLayout>
+
+        <TextView style="@style/DrawerSection" android:text="其他" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btn_backup" style="@style/ToolButton" android:text="💾 备份" />
+            <Button android:id="@+id/btn_export" style="@style/ToolButton" android:text="导出 Word" />
+            <Button android:id="@+id/btn_settings" style="@style/ToolButton" android:text="⚙ 设置" />
+        </LinearLayout>
+    </LinearLayout>
+    <!-- 右下常驻按键组：3 个固定位置，放什么同样由 HomeDock 决定
+         （默认布局与 v2.6 一致：＋ 加待办 / 🏷 标签 / ☑ 待办集） -->
+    <LinearLayout
+        android:id="@+id/side_actions"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|bottom"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="60dp"
+        android:orientation="vertical">
+
+        <Button
+            android:id="@+id/btn_add_todo"
+            style="@style/ToolButton"
+            android:layout_gravity="end"
+            android:text="＋"
+            android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/btn_tags"
+            style="@style/ToolButton"
+            android:layout_gravity="end"
+            android:layout_marginTop="8dp"
+            android:text="🏷"
+            android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/btn_todo"
+            style="@style/ToolButton"
+            android:layout_gravity="end"
+            android:layout_marginTop="8dp"
+            android:text="☑"
+            android:textSize="18sp" />
+    </LinearLayout>
+
+    <!-- 副文档面板的遮罩：点它收起（也让面板有层次）。
+         声明在按键组之后 → 面板展开时遮罩盖住按键组，不会误点 -->
+    <View
+        android:id="@+id/todo_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#66000000"
+        android:visibility="gone" />
+
+    <!-- 副文档面板：点右侧 ☑ 从右边滑出让（宽度由代码设为 86% 屏宽，初始藏在右外侧） -->
+    <LinearLayout
+        android:id="@+id/todo_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:background="#FFFFFF"
+        android:elevation="16dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="14dp">
+
+            <TextView
+                android:id="@+id/todo_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="待办集"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="#1A1A1A" />
+
+            <Button
+                android:id="@+id/btn_todo_close"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="✕"
+                android:textSize="18sp"
+                android:background="@android:color/transparent"
+                android:textColor="#9AA0A6" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#E8E8E8" />
+
+        <!-- 一句灰色小字：新用户打开就知道这个面板是干什么的 -->
+        <TextView
+            android:id="@+id/todo_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="10dp"
+            android:text="带「待办标签」的日志收在这里；下面输一条，回车就同步成一条新日志"
+            android:textSize="12sp"
+            android:textColor="#9AA0A6" />
+
+        <!-- 在待办页直接加一条：输入文字 → 回车/点「添加」，正文末尾同步落一条新日志 -->
+        <LinearLayout
+            android:id="@+id/todo_input_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="4dp">
+
+            <EditText
+                android:id="@+id/et_todo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="写一条待办，回车就加进正文"
+                android:imeOptions="actionDone"
+                android:inputType="text"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="8dp"
+                android:textSize="15sp"
+                android:background="@android:color/transparent" />
+
+            <Button
+                android:id="@+id/btn_todo_add"
+                style="@style/ToolButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="添加" />
+        </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/todo_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp">
+
+            <LinearLayout
+                android:id="@+id/todo_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+    </LinearLayout>
+
+</FrameLayout>

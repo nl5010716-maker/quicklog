@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <link rel="stylesheet" type="text/css" href="../app/src/main/assets/normalize.css">
+  <link rel="stylesheet" type="text/css" href="../app/src/main/assets/style.css">
+  <title>pending</title>
+</head>
+<body>
+<div id="editor" contenteditable="true"></div>
+<script type="text/javascript" src="../app/src/main/assets/rich_editor.js"></script>
+<script type="text/javascript" src="../app/src/main/assets/fill_composer.js"></script>
+<script type="text/javascript">
+(function () {
+  var out = {};
+  window.onerror = function (m, s, l) {
+    document.title = JSON.stringify({error: String(m), line: l});
+    return true;
+  };
+  // headless + virtual time 下 rAF 只跑一帧，用定时器模拟 60fps，方便验证缓动与终点
+  window.requestAnimationFrame = function (cb) {
+    return setTimeout(function () { cb(Date.now()); }, 16);
+  };
+
+  // 计「宿主被通知」的次数（re-callback 导航在本测试里用计数代替）
+  var calls = 0;
+  RE.callback = function () { calls++; };
+
+  function seed() {
+    RE.editor.innerHTML =
+      '<div class="ql-entry"><div class="ql-line">' +
+      '<span style="color:#9E9E9E">[Wed 2026-10-22 10:00:00]</span> ' +
+      '<span style="color:#1A1A1A">\u200B</span></div></div>';
+  }
+
+  function seedLong(n) {
+    var html = '';
+    for (var k = 1; k <= n; k++) {
+      html += '<div class="ql-entry"><div class="ql-line">' +
+        '<span style="color:#9E9E9E">[Mon 2026-10-24 09:' + (k < 10 ? '0' : '') + k + ':00]</span> ' +
+        '<span style="color:#1A1A1A">\u7B2C ' + k + ' \u884C\u5185\u5BB9\xFF0C\u5360\u4F4D\u3002</span></div></div>';
+    }
+    RE.editor.innerHTML = html;
+  }
+
+  function fireInput(composing) {
+    var e = new InputEvent('input', {bubbles: true, cancelable: false, inputType: 'insertText', data: 'x'});
+    if (composing) Object.defineProperty(e, 'isComposing', {value: true});
+    RE.editor.dispatchEvent(e);
+  }
+
+  function putCaretInFirstLine() {
+    var line = RE.editor.querySelector('.ql-line');
+    var range = document.createRange();
+    range.setStart(line.lastChild, 0);
+    range.collapse(true);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  // 场景 1：连打 10 个字符 → 节流后只通知 1 次（旧实现是 10 次）
+  seed();
+  calls = 0;
+  for (var i = 0; i < 10; i++) fireInput(false);
+  out.callsAfter10Keys = calls;
+
+  // 场景 2：组字中的 input 不通知
+  calls = 0;
+  for (var j = 0; j < 5; j++) fireInput(true);
+  out.callsWhileComposing = calls;
+
+  // 场景 3：回车仍留在条目内（beforeinput 被接管，新建同级 .ql-line）
+  seed();
+  var line = RE.editor.querySelector('.ql-line');
+  var r1 = document.createRange();
+  r1.setStart(line.lastChild, 0);
+  r1.collapse(true);
+  var sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r1);
+  var ev = new InputEvent('beforeinput', {bubbles: true, cancelable: true, inputType: 'insertParagraph'});
+  line.dispatchEvent(ev);
+  var entry = RE.editor.querySelector('.ql-entry');
+  out.linesAfterEnter = entry ? entry.querySelectorAll('.ql-line').length : -1;
+  out.enterPrevented = ev.defaultPrevented;
+
+  // 场景 4：待办面板加一条 → 追加到文末、不抢焦点、不动选区
+  seed();
+  putCaretInFirstLine();
+  RE.appendEntryQuiet('<div class="ql-entry"><div class="ql-line">' +
+    '<span style="color:#9E9E9E">[Mon 2026-10-23 20:30:00]</span> ' +
+    '<span style="color:#1A1A1A">\u2691 \u4E70\u9E21\u86CB</span></div></div>');
+  out.entriesAfterAdd = RE.editor.children.length;
+  var anchor = window.getSelection().anchorNode;
+  out.selectionKeptInFirst = !!(anchor && RE.editor.children[0].contains(anchor));
+  out.newEntryText = RE.editor.children[RE.editor.children.length - 1].textContent.trim();
+
+  // 场景 5：键盘弹起 —— 光标没被盖住时一动不动
+  if (RE.followTimer) { clearTimeout(RE.followTimer); RE.followTimer = null; }
+  if (RE.divTimer) { clearTimeout(RE.divTimer); RE.divTimer = null; }
+  seedLong(200);
+  var lines = RE.editor.querySelectorAll('.ql-line');
+  function caretInLine(idx) {
+    var t = lines[idx].lastChild;                 // <span>
+    var tn = t && t.firstChild ? t.firstChild : t; // 里面的文字节点
+    var rr = document.createRange();
+    rr.setStart(tn, Math.min(3, (tn.textContent || '').length));
+    rr.collapse(true);
+    var s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(rr);
+  }
+  caretInLine(5);
+  var rr5 = RE.caretRect();
+  RE.setScrollTop(RE.docScroller().scrollTop + (Math.round(rr5.bottom) - 200));
+  var beforeUncovered = RE.docScroller().scrollTop;
+  out.uncoveredFollowed = RE.followKeyboard(300);
+  out.uncoveredShift = Math.round(RE.docScroller().scrollTop - beforeUncovered);
+
+  // 场景 6：光标就在键盘盖住的区域（视口下方）→ 平滑上移，最多一个键盘高度
+  caretInLine(190);
+  var rr6 = RE.caretRect();
+  RE.setScrollTop(RE.scrollTopNow ? RE.scrollTopNow() + (Math.round(rr6.bottom) - (window.innerHeight + 250))
+                                  : RE.docScroller().scrollTop + (Math.round(rr6.bottom) - (window.innerHeight + 250)));
+  var before6 = RE.docScroller().scrollTop;
+  out.vh = window.innerHeight;
+  out.max6 = RE.scrollMax();
+  out.scrollerIsHtml = document.scrollingElement === document.documentElement;
+  out.htmlTop = document.documentElement.scrollTop;
+  out.bodyTop = document.body.scrollTop;
+  out.caretBottomBefore = Math.round(RE.caretRect().bottom);
+  out.coveredFollowed = RE.followKeyboard(300);
+  setTimeout(function () {
+    out.midShift = Math.round(RE.docScroller().scrollTop - before6);
+  }, 120);
+
+  setTimeout(function () {
+    out.shift = Math.round(RE.scrollTopNow() - before6);
+    var r2 = RE.caretRect();
+    out.caretBottomAfter = r2 ? Math.round(r2.bottom) : null;
+    out.viewportH = window.innerHeight;
+    out.caretVisibleAfter = !!(r2 && r2.bottom < window.innerHeight - 2);
+
+    // 场景 7：文末（滚到底）时，临时留白能把可滚空间补出来
+    seedLong(30);
+    var lastLine = RE.editor.querySelectorAll('.ql-line')[29];
+    var tn = lastLine.lastChild.firstChild;
+    var r7 = document.createRange();
+    r7.setStart(tn, 1); r7.collapse(true);
+    var s7 = window.getSelection();
+    s7.removeAllRanges(); s7.addRange(r7);
+    RE.setScrollTop(RE.scrollMax());
+    out.roomAtEnd = Math.round(RE.scrollMax() - RE.scrollTopNow());
+    RE.ensureSpaceForScroll(300);
+    out.roomAfterEnsure = Math.round(RE.scrollMax() - RE.scrollTopNow());
+
+    // 场景 8：选中正文里的一段文字 → 「🤖 问 AI」小按钮浮出；清掉选区 → 收起
+    seed();
+    var lineEl = RE.editor.querySelector('.ql-line');
+    var r8 = document.createRange();
+    r8.selectNodeContents(lineEl);
+    var s8 = window.getSelection();
+    s8.removeAllRanges(); s8.addRange(r8);
+    RE.lastSelection = '';
+    out.widthBefore = Math.round(RE.editor.getBoundingClientRect().width);
+    RE.syncAiPill();
+    var pill = document.getElementById('ql-ai-pill');
+    out.pillShownOnSelection = pill ? pill.style.display : 'missing';
+    out.widthAfterPill = Math.round(RE.editor.getBoundingClientRect().width);
+    out.pillParent = pill ? pill.parentNode.nodeName : 'missing';
+    out.pickedTextLen = RE.selectedText().length;
+    out.pillText = pill ? pill.textContent : '';
+    s8.removeAllRanges();
+    RE.syncAiPill();
+    out.pillHiddenAfterClear = pill ? pill.style.display : 'missing';
+    out.widthAfterHide = Math.round(RE.editor.getBoundingClientRect().width);
+
+    // 场景 9：把文字填进「别的网页」的输入框（textarea 走原生 setter + input 事件那条路）
+    var box = document.createElement('textarea');
+    box.style.cssText = 'position:fixed;left:10px;top:10px;width:220px;height:44px;';
+    document.body.appendChild(box);
+    var inputEvents = 0;
+    box.addEventListener('input', function () { inputEvents++; });
+    out.fillResult = qlFillComposer('第一行\n第二行');
+    out.fillValue = box.value.replace(/\n/g, '|');
+    out.fillInputEvents = inputEvents;
+
+    // 找不到输入框时必须返回 none（不能退而求其次往历史消息气泡里写字）
+    box.style.display = 'none';
+    RE.editor.setAttribute('contenteditable', 'false');
+    out.fillNoBox = qlFillComposer('x');
+    RE.editor.setAttribute('contenteditable', 'true');
+
+    // contenteditable 输入框（另一个网站用这种）：走 execCommand 那条路
+    var ce = document.createElement('div');
+    ce.setAttribute('contenteditable', 'true');
+    ce.setAttribute('role', 'textbox');
+    ce.style.cssText = 'position:fixed;left:10px;bottom:10px;width:220px;height:44px;';
+    document.body.appendChild(ce);
+    var ceBefore = RE.editor.innerHTML;
+    out.ceFillResult = qlFillComposer('写进输入框');
+    out.ceFillValue = ce.textContent;
+    out.editorUntouched = RE.editor.innerHTML === ceBefore;
+    ce.remove();
+    box.remove();
+
+    out.callsAfterWindow = calls;
+    document.title = JSON.stringify(out);
+  }, 700);
+})();
+</script>
+</body>
+</html>
