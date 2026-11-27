@@ -46,13 +46,13 @@ body {
 }
 
 /* ===== PATCH(QuickLog v2.2): 深色模式已整体删除 =====
-    深色模式当初只在原生界面生效、编辑器文档背景一直没跟着变，属于「半残」功能，
-    按用户要求直接去掉；界面固定浅色，这里不再有任何深色相关规则。 */
+   深色模式当初只在原生界面生效、编辑器文档背景一直没跟着变，属于「半残」功能，
+   按用户要求直接去掉；界面固定浅色，这里不再有任何深色相关规则。 */
 
 /* ===== PATCH(QuickLog): 日志条目容器 =====
-    每条日志一个 div.ql-entry，flow-root 建立 BFC：
-    浮动图片被关在自己的日志里，再高也不会串到其他日期；
-    条目内部的「行 div」保证回车换行仍留在条目内，可以贴着图片继续写 */
+   每条日志一个 div.ql-entry，flow-root 建立 BFC：
+   浮动图片被关在自己的日志里，再高也不会串到其他日期；
+   条目内部的「行 div」保证回车换行仍留在条目内，可以贴着图片继续写 */
 #editor > div,
 #editor .ql-entry {
   display: flow-root;
@@ -67,8 +67,8 @@ body {
 }
 
 /* ===== PATCH(QuickLog): 粗体只加字重，绝不带颜色 =====
-    有些内核在 bold 时会把 color 一起写成内联样式，导致黑字看着发灰；
-    这里明确让 b/strong 只继承颜色。字号三档本身不加粗，这条只管用户手动加粗。 */
+   有些内核在 bold 时会把 color 一起写成内联样式，导致黑字看着发灰；
+   这里明确让 b/strong 只继承颜色。字号三档本身不加粗，这条只管用户手动加粗。 */
 #editor b,
 #editor strong {
   color: inherit;
@@ -76,11 +76,11 @@ body {
 }
 
 /* ===== PATCH(QuickLog): 字号三档的真实尺寸 =====
-    execCommand("fontSize") 只产出 <font size=N>，真正的像素在这里定。
-    三档用 size 2 / 4 / 6 → 14 / 18 / 30px，肉眼一眼能看出差别；
-    size 3 / 5 保留确定值，兼容 v2.6 存下来的老日志（原来 17 / 24px）。
-    不加粗、不碰 color —— 大档只是字更大，字色跟着上下文走。
-    顺手把 text-size-adjust 钉死，免得 WebView 的自动字号调整把 px 抹平。 */
+   execCommand("fontSize") 只产出 <font size=N>，真正的像素在这里定。
+   三档用 size 2 / 4 / 6 → 14 / 18 / 30px，肉眼一眼能看出差别；
+   size 3 / 5 保留确定值，兼容 v2.6 存下来的老日志（原来 17 / 24px）。
+   不加粗、不碰 color —— 大档只是字更大，字色跟着上下文走。
+   顺手把 text-size-adjust 钉死，免得 WebView 的自动字号调整把 px 抹平。 */
 html,
 body,
 #editor,
@@ -123,9 +123,9 @@ body,
 }
 
 /* ===== PATCH(QuickLog): 杂志式图文环绕 =====
-    靠左/靠右 = float，文字自动贴着图片绕排，图片多高就绕几行；
-    margin-bottom 由 JS 按「最少 5 行」补足，保证图片旁边始终有足够行数可写。
-    独占一行 = display:block，文字只在图片下方（原 v1.x 行为）。 */
+   靠左/靠右 = float，文字自动贴着图片绕排，图片多高就绕几行；
+   margin-bottom 由 JS 按「最少 5 行」补足，保证图片旁边始终有足够行数可写。
+   独占一行 = display:block，文字只在图片下方（原 v1.x 行为）。 */
 #editor img[data-float="left"], #editor img.ql-fl {
   float: left;
   margin: 3px 12px 6px 0;
@@ -143,8 +143,8 @@ body,
 }
 
 /* ===== PATCH(QuickLog): 日志分割线（派生显示线，不是字符） =====
-    只要是「以标准灰色时间戳开头的日志块」，它上方就有一条淡色细线；
-    改掉时间戳格式 / 删掉这条日志，线自动消失。开关只控制显示，不碰数据。 */
+   只要是「以标准灰色时间戳开头的日志块」，它上方就有一条淡色细线；
+   改掉时间戳格式 / 删掉这条日志，线自动消失。开关只控制显示，不碰数据。 */
 :root {
   --ql-div-color: #E4E6EB;
 }
@@ -162,8 +162,8 @@ body.ql-nodiv #editor > .ql-log::before {
 }
 
 /* ===== PATCH(QuickLog v2.4): 选中文字后浮出的「问 AI」小按钮 =====
-    视口底部居中，正文最下面那条（原生）工具栏的正上方；
-    底色跟 App 主题色走（宿主调 RE.setAccent 写进来），没设置就用蓝色兜底。 */
+   视口底部居中，正文最下面那条（原生）工具栏的正上方；
+   底色跟 App 主题色走（宿主调 RE.setAccent 写进来），没设置就用蓝色兜底。 */
 #ql-ai-pill {
   position: fixed;
   left: 50%;
