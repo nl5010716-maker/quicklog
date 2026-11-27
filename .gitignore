@@ -1,0 +1,20 @@
+# 构建产物 / 缓存（README 约定：随时可删，不进仓库）
+.gradle/
+.kotlin/
+**/build/
+
+# 本机 SDK 路径，换台机器就失效
+local.properties
+
+# 签名密钥（绝不进仓库）
+*.keystore
+*.jks
+
+# 安装包（要用时用 README 里的命令自己构建）
+*.apk
+
+# IDE / 系统
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
