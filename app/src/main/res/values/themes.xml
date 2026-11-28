@@ -40,4 +40,16 @@
         <item name="android:textSize">12sp</item>
         <item name="android:textColor">#9AA0A6</item>
     </style>
+
+    <!-- v2.8 桌面小部件的一行待办：单行省略，点一条跳回正文 -->
+    <style name="WidgetRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingVertical">4dp</item>
+        <item name="android:paddingHorizontal">2dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">#1A1A1A</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
 </resources>

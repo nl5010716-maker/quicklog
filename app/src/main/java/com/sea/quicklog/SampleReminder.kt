@@ -229,8 +229,15 @@ object SampleReminder {
         )
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         am.cancel(pi)
+        // v2.8：有「精确闹钟」权限就准点（Doze 下也准时），没有就退回 while-idle
+        // （晚几分钟到十几分钟）。权限被拒不算失败，静默降级即可。
+        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
         try {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.timeInMillis, pi)
+            if (exact) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.timeInMillis, pi)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.timeInMillis, pi)
+            }
         } catch (e: SecurityException) {
             // 个别 ROM 会拦 setAndAllowWhileIdle：退回普通闹钟（Doze 下可能更晚）
             am.set(AlarmManager.RTC_WAKEUP, at.timeInMillis, pi)

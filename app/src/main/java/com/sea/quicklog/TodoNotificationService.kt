@@ -27,7 +27,16 @@ import java.io.File
 class TodoNotificationService : Service() {
 
     companion object {
-        const val CHANNEL_ID = "quicklog_todo"
+        /**
+         * v2.8：渠道 id 加 `_v2`。
+         *
+         * 为什么不能沿用旧的 `quicklog_todo`：Android **不允许**改已建渠道的重要性
+         * （用户装过一次就固定在 IMPORTANCE_LOW 了），想让通知排得靠前、能展开，
+         * 只能新建一个渠道，再把旧渠道删掉。这是硬限制，不是偷懒。
+         */
+        const val CHANNEL_ID = "quicklog_todo_v2"
+        /** v2.7 及以前的旧渠道：启动时删掉，免得同一条待办出现两个通知 */
+        const val OLD_CHANNEL_ID = "quicklog_todo"
         const val NOTIF_ID = 1001
         const val ACTION_REFRESH = "com.sea.quicklog.REFRESH_TODO"
         const val ACTION_STOP = "com.sea.quicklog.STOP_TODO"
@@ -86,13 +95,19 @@ class TodoNotificationService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val mgr = getSystemService(NotificationManager::class.java)
+            // 旧渠道（IMPORTANCE_LOW）删掉：它的重要性改不了，留着会跟新渠道打架
+            runCatching { mgr.deleteNotificationChannel(OLD_CHANNEL_ID) }
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "待办提醒",
-                NotificationManager.IMPORTANCE_LOW   // 常驻但不响铃、不震动
+                // v2.8：提到 DEFAULT（排序靠前、可展开），但静音不震动 —— 常驻不等于吵
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "个人运行日志的待办集常驻通知"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
             }
             mgr.createNotificationChannel(channel)
         }
@@ -100,8 +115,12 @@ class TodoNotificationService : Service() {
 
     private fun buildNotification(): Notification {
         val todos = loadTodos()
+        val pinnedCount = todos.count { it.pinned }
         // 有置顶（❗/‼/🚨/⚠）时标题里点明「几条要紧」，通知栏一眼就知道有没有急事
-        val title = TodoStore.notifTitle(todos.size, todos.count { it.pinned })
+        val title = TodoStore.notifTitle(todos.size, pinnedCount)
+
+        // 折叠态只显示「标题 + 一行正文」：正文写最急那条（置顶优先），别浪费在第一条普通待办上
+        val summary = todos.firstOrNull { it.pinned } ?: todos.firstOrNull()
 
         // 点通知打开主界面（副文档面板入口）
         val contentIntent = PendingIntent.getActivity(
@@ -117,11 +136,12 @@ class TodoNotificationService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_agenda)
             .setContentTitle(title)
-            .setContentText(if (todos.isEmpty()) "没有待办" else TodoStore.line(todos.first()))
+            .setContentText(if (summary == null) "没有待办" else TodoStore.line(summary))
             .setContentIntent(contentIntent)
             .setOngoing(true)          // 常驻、不能被滑掉
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)           // 常驻但不吵（渠道层已静音，这里再兜一层）
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
 
         // 折叠式待办清单（最多 8 条，再多折叠成「还有 N 条」）
         val maxShow = 8

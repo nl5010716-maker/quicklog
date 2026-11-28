@@ -5,4 +5,5 @@
     <string name="saving">保存中…</string>
     <string name="save_failed">保存失败</string>
     <string name="save_blocked">内容异常，已保留原文档</string>
+    <string name="widget_desc">桌面待办：常驻显示待办集，点一条跳回正文</string>
 </resources>

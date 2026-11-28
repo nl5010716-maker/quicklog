@@ -17,7 +17,15 @@ class SampleReceiver : BroadcastReceiver() {
         when (intent?.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            "android.intent.action.QUICKBOOT_POWERON" -> SampleReminder.refresh(app)
+            "android.intent.action.QUICKBOOT_POWERON" -> {
+                SampleReminder.refresh(app)
+                // v2.8：重启/更新后把常驻通知服务拉起来（用户开着才拉），
+                // 并刷一遍桌面小部件 —— 系统不会替你恢复前台服务。
+                if (UiTheme.prefs(app).getBoolean(SettingsActivity.KEY_TODO_ENABLED, false)) {
+                    runCatching { TodoNotificationService.start(app) }
+                }
+                runCatching { TodoWidgetProvider.notifyAll(app) }
+            }
 
             SampleReminder.ACTION_MUTE -> SampleReminder.mute(app)
 

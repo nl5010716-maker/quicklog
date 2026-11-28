@@ -11,16 +11,31 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <LinearLayout
-            android:id="@+id/search_bar"
+        <!-- v2.8：三页容器（日志 / AI / 工具），左右边缘 16dp 起手翻页。
+             三页常驻不销毁 —— 销毁会重建 WebView，正文弹回顶部、光标丢失。 -->
+        <com.sea.quicklog.PagerHost
+            android:id="@+id/pager_host"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="#EEF2F7"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp"
-            android:visibility="gone">
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <!-- 第①页：日志（搜索栏 + 编辑器） -->
+            <LinearLayout
+                android:id="@+id/page_log"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/search_bar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="#EEF2F7"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="4dp"
+                    android:visibility="gone">
 
             <EditText
                 android:id="@+id/et_search"
@@ -57,6 +72,111 @@
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:background="#FFFFFF" />
+            </LinearLayout>
+
+            <!-- 第②页：AI 轻量入口（v2.8 只做入口；画像/摘要/推送等能力升级在 v2.9） -->
+            <LinearLayout
+                android:id="@+id/page_ai"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:background="#FFFFFF"
+                android:gravity="center_horizontal"
+                android:padding="20dp">
+
+                <TextView
+                    android:id="@+id/tv_ai_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🤖 AI 助手"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:textColor="#1A1A1A" />
+
+                <TextView
+                    android:id="@+id/tv_ai_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:text="它读的是你整份日志：问「这周干了什么」比翻记录快"
+                    android:textSize="13sp"
+                    android:textColor="#9AA0A6" />
+
+                <Button
+                    android:id="@+id/btn_ai_open"
+                    style="@style/ToolButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:text="打开 AI 助手" />
+
+                <Button
+                    android:id="@+id/btn_ai_web2"
+                    style="@style/ToolButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="🌐 网页版（接口不通时兜底）" />
+            </LinearLayout>
+
+            <!-- 第③页：工具（待办 / 日历 / 采样成长） -->
+            <LinearLayout
+                android:id="@+id/page_tools"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:background="#FFFFFF"
+                android:gravity="center_horizontal"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🧰 工具"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:textColor="#1A1A1A" />
+
+                <Button
+                    android:id="@+id/btn_tool_todo"
+                    style="@style/ToolButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:text="☑ 待办集" />
+
+                <Button
+                    android:id="@+id/btn_tool_calendar"
+                    style="@style/ToolButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="📅 日历" />
+
+                <Button
+                    android:id="@+id/btn_tool_sample"
+                    style="@style/ToolButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="🎯 采样成长" />
+
+                <Button
+                    android:id="@+id/btn_tool_search"
+                    style="@style/ToolButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="🔍 检索正文" />
+            </LinearLayout>
+        </com.sea.quicklog.PagerHost>
+
+        <!-- 翻页圆点：底栏正上方居中（手机桌面手感） -->
+        <com.sea.quicklog.PageDots
+            android:id="@+id/page_dots"
+            android:layout_width="match_parent"
+            android:layout_height="18dp" />
 
         <View
             android:id="@+id/bottom_divider"
@@ -64,8 +184,16 @@
             android:layout_height="1dp"
             android:background="#E8E8E8" />
 
-        <!-- 常驻栏：4 个固定位置的按钮，v2.7 起每个位置放什么由 HomeDock 决定
-             （默认布局与 v2.6 完全一致：字号 / 字色 / ✏ log新日志 / ☰） -->
+        <!-- 常驻栏（v2.8）：5 个位置 —— 第 1 格固定是字号胶囊「小｜中｜大」，
+             其余 4 格放什么由 HomeDock 决定（默认 字色 / B粗体 / ✏ log新日志 / ☰）。
+             胶囊是固定 View：v2.7 的教训是「动态增删 View 会让 WebView 重新布局、
+             正文弹回顶部」，所以它写死在布局里，运行时只改选中态。 -->
+        <!-- 底栏容器（v2.8）：每页一条，切页只切 visibility，不增删 View -->
+        <FrameLayout
+            android:id="@+id/bottom_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
         <LinearLayout
             android:id="@+id/bottom_bar"
             android:layout_width="match_parent"
@@ -76,22 +204,29 @@
             android:paddingHorizontal="8dp"
             android:paddingVertical="6dp">
 
-            <Button
-                android:id="@+id/btn_font_size"
-                style="@style/ToolButton"
-                android:text="标准" />
+            <com.sea.quicklog.FontSizeSegmented
+                android:id="@+id/font_segmented"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp" />
 
             <Button
                 android:id="@+id/btn_fore_color"
                 style="@style/ToolButton"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="6dp"
                 android:text="字色" />
+
+            <Button
+                android:id="@+id/btn_bold"
+                style="@style/ToolButton"
+                android:layout_marginStart="4dp"
+                android:text="B"
+                android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btn_new_entry"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="8dp"
+                android:layout_marginHorizontal="6dp"
                 android:layout_weight="1"
                 android:insetTop="4dp"
                 android:insetBottom="4dp"
@@ -105,6 +240,72 @@
                 android:text="☰"
                 android:textSize="17sp" />
         </LinearLayout>
+
+            <!-- 第②页底栏：一句话问 AI（回车跳全屏助手，v2.8 轻量入口） -->
+            <LinearLayout
+                android:id="@+id/ai_bar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="#FFFFFF"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/et_ai_quick"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="问 AI 一句，回车发出去"
+                    android:imeOptions="actionSend"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
+                    android:singleLine="true"
+                    android:textSize="15sp"
+                    android:background="@android:color/transparent" />
+
+                <Button
+                    android:id="@+id/btn_ai_send"
+                    style="@style/ToolButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="发送" />
+            </LinearLayout>
+
+            <!-- 第③页底栏：只留回日志（工具都在页面上，不需要额外按键） -->
+            <LinearLayout
+                android:id="@+id/tool_bar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="#FFFFFF"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/btn_tool_drawer"
+                    style="@style/ToolButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="☰"
+                    android:textSize="17sp" />
+
+                <Button
+                    android:id="@+id/btn_tool_back"
+                    style="@style/ToolButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="回日志" />
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 
     <!-- 保存状态小浮标（浮在常驻栏上方，不挤占工具栏）

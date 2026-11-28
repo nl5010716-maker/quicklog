@@ -77,6 +77,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvMatchCount: TextView
     private lateinit var drawerPanel: LinearLayout
     private lateinit var bottomBar: LinearLayout
+    /** 字号三档胶囊（v2.8）：固定占底栏第 1 格 */
+    private lateinit var fontSeg: FontSizeSegmented
+    /** 三页容器（v2.8）：日志 / AI / 工具 */
+    private lateinit var pagerHost: PagerHost
+    private lateinit var pageDots: PageDots
+    private lateinit var aiBar: View
+    private lateinit var toolBar: View
+    private var currentPage = 0
+    /** 从桌面小部件点进来的那一条（页面没就绪时先记住，就绪后再滚过去） */
+    private var pendingWidgetStamp: String? = null
     
 /**    
  * 主页按键（v2.7）：底栏 [HomeDock.BAR_SLOTS] + 右侧 [HomeDock.SIDE_SLOTS] 全部由代码生成，    
@@ -85,7 +95,12 @@ class MainActivity : AppCompatActivity() {
     /** 槽位 → 那个位置上固定的 View（v2.7：7 个位置全部来自 activity_main.xml，不动态增删） */
     private val slotButtons = LinkedHashMap<String, Button>()
     private var searchQuery = ""
-    private var lastForeColor = "#1A1A1A"
+    /**
+     * 字号 / 字色的粘性记忆（v2.8）。
+     * 初值不再写死：onCreate 里从 [EditorFormat] 读回上次的档位与颜色，
+     * 页面就绪后再回灌给编辑器（见 setupEditor 的 onInitialLoadListener）。
+     */
+    private var lastForeColor = EditorFormat.DEFAULT_COLOR
     private val tags = mutableListOf<String>()
     private var tagPopup: PopupWindow? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -115,7 +130,7 @@ class MainActivity : AppCompatActivity() {
     private val logFile: File get() = Storage.logFile(this)
     private val tagsFile: File get() = Storage.tagsFile(this)
     private val prefs: SharedPreferences get() = UiTheme.prefs(this)
-    private var fontStep = 1
+    private var fontStep = EditorFormat.DEFAULT_STEP
     /**
      * 三档字号：小 / 中 / 大 = <font size="2"> / "4" / "6"，
      * 真实像素由 style.css 定（14 / 18 / 30px），差距一眼能看出来。
@@ -192,6 +207,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        // v2.8：先把上次的档位 / 颜色读回来，后面 applyDock 刷新键面才有正确状态
+        fontStep = EditorFormat.step(this)
+        lastForeColor = EditorFormat.color(this)
         editor = findViewById(R.id.editor)
         saveState = findViewById(R.id.save_state)
         drawerPanel = findViewById(R.id.drawer_panel)
@@ -203,6 +221,7 @@ class MainActivity : AppCompatActivity() {
         todoAddBtn = findViewById(R.id.btn_todo_add)
         bindDockSlots()
         setupEditor()
+        setupPager()
         applyDock()
           // 先按用户布局把按钮摆好，后面的主题/状态刷新才有对象可用
         setupToolbar()
@@ -228,9 +247,88 @@ class MainActivity : AppCompatActivity() {
             pendingSampleEntry = true
             intent.removeExtra(SampleReminder.EXTRA_RECORD)
         }
+        // v2.8：从桌面小部件点进来（冷启动）：等页面就绪后滚到那一条
+        intent?.getStringExtra(TodoWidgetProvider.EXTRA_WIDGET_STAMP)?.let {
+            pendingWidgetStamp = it
+        }
         maybeHintDock()
     }
     private fun dpx(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /**
+     * 三页容器（v2.8）：日志 / AI / 工具。
+     *
+     * 三条硬约束：
+     *  1. **三页常驻**：不销毁任何一页（销毁会重建 WebView，正文弹回顶部）。
+     *  2. **只在边缘 16dp 起手翻页**：中间区域全交给 WebView（选字用）。
+     *  3. **右缘让路**：右下角 3 个悬浮键压着右缘，那一段高度带直接放行，
+     *     否则点「＋/🏷/☑」会被当成翻页手势。
+     */
+    private fun setupPager() {
+        pagerHost = findViewById(R.id.pager_host)
+        pageDots = findViewById(R.id.page_dots)
+        aiBar = findViewById(R.id.ai_bar)
+        toolBar = findViewById(R.id.tool_bar)
+
+        pageDots.count = pagerHost.pageCount
+        pageDots.selected = 0
+        pageDots.onDotClick = { page -> pagerHost.setCurrentPage(page, true) }
+
+        pagerHost.edgeBlock = { x, y ->
+            // 右侧键列：用它在容器里的可见矩形判断（不在同一条 UI 树也无所谓，取屏幕坐标相减）
+            val hostLoc = IntArray(2)
+            val sideLoc = IntArray(2)
+            pagerHost.getLocationOnScreen(hostLoc)
+            sideActions.getLocationOnScreen(sideLoc)
+            val sideLeft = (sideLoc[0] - hostLoc[0]).toFloat() - dpx(8)
+            val sideTop = (sideLoc[1] - hostLoc[1]).toFloat() - dpx(8)
+            x >= sideLeft && y >= sideTop
+        }
+
+        pagerHost.onPageChanged = { page ->
+            currentPage = page
+            pageDots.selected = page
+            // 每页自己的底栏：只切 visibility，不增删 View（增删会重排 WebView）
+            bottomBar.visibility = if (page == 0) View.VISIBLE else View.GONE
+            aiBar.visibility = if (page == 1) View.VISIBLE else View.GONE
+            toolBar.visibility = if (page == 2) View.VISIBLE else View.GONE
+            // 右侧悬浮键只属于日志页
+            sideActions.visibility = if (page == 0) {
+                if (HomeDock.SIDE_SLOTS.all { HomeDock.slot(this, it) == HomeDock.NONE }) View.GONE
+                else View.VISIBLE
+            } else {
+                View.GONE
+            }
+            if (page != 0) {
+                if (drawerOpen) closeDrawer()
+                tagPopup?.dismiss()
+            }
+        }
+
+        // ---- 第②页：AI 轻量入口 ----
+        findViewById<Button>(R.id.btn_ai_open).setOnClickListener { openAssistant() }
+        findViewById<Button>(R.id.btn_ai_web2).setOnClickListener { openChatBlank() }
+        val aiQuick = findViewById<EditText>(R.id.et_ai_quick)
+        fun sendQuick() {
+            val text = aiQuick.text?.toString()?.trim().orEmpty()
+            aiQuick.setText("")
+            if (text.isEmpty()) openAssistant() else AiChatActivity.openSnippet(this, text)
+        }
+        findViewById<Button>(R.id.btn_ai_send).setOnClickListener { sendQuick() }
+        aiQuick.setOnEditorActionListener { _, _, _ -> sendQuick(); true }
+
+        // ---- 第③页：工具 ----
+        findViewById<Button>(R.id.btn_tool_todo).setOnClickListener { toggleTodoPanel() }
+        findViewById<Button>(R.id.btn_tool_calendar).setOnClickListener { openCalendarPage() }
+        findViewById<Button>(R.id.btn_tool_sample).setOnClickListener { openCalendarPage() }
+        findViewById<Button>(R.id.btn_tool_search).setOnClickListener {
+            pagerHost.setCurrentPage(0, true)
+            toggleSearchBar()
+        }
+        findViewById<Button>(R.id.btn_tool_drawer).setOnClickListener { toggleDrawer() }
+        findViewById<Button>(R.id.btn_tool_back).setOnClickListener { pagerHost.setCurrentPage(0, true) }
+    }
+
     private fun setupEditor() {
         editor.setEditorFontSize(17)
         editor.setEditorFontColor(Color.parseColor("#1A1A1A"))
@@ -245,7 +343,15 @@ class MainActivity : AppCompatActivity() {
             pageReady = ready
             if (ready) {
                 applyAppearance()
+                // v2.8：页面就绪后把上次的档位 / 颜色回灌进编辑器，
+                // 保证「重启后第一次打字」就是上次那套格式（不靠用户再点一次）
+                EditorFormat.applyToEditor(this, editor)
                 editor.postDelayed({ scrollEditorToEnd() }, 150)
+                // 从小部件点进来：等滚动定位完成后再跳，否则会被「滚到文末」盖掉
+                pendingWidgetStamp?.let { stamp ->
+                    pendingWidgetStamp = null
+                    editor.postDelayed({ jumpToStamp(stamp) }, 260)
+                }
             }
         }
         // 长按编辑器里的图弹自定义菜单（换/ 改宽/ 排版 / 删除
@@ -545,7 +651,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_sample_plan).setOnClickListener {
             closeDrawer()
             saveNow()
-            startActivity(Intent(this, SettingsActivity::class.java))
+            startActivity(Intent(this, SettingsHomeActivity::class.java))
             overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         }
         findViewById<Button>(R.id.btn_ai).setOnClickListener {
@@ -571,7 +677,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.btn_settings).setOnClickListener {
             closeDrawer()
-            startActivity(Intent(this, SettingsActivity::class.java))
+            startActivity(Intent(this, SettingsHomeActivity::class.java))
             overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
         }
         // 光标所在位置的格式状按钮高亮（上游库re-state 回调）
@@ -592,13 +698,19 @@ class MainActivity : AppCompatActivity() {
      */
     private fun bindDockSlots() {
         slotButtons.clear()
-        slotButtons["bar0"] = findViewById(R.id.btn_font_size)
+        // bar0 是固定槽位（字号胶囊），不进 slotButtons —— 它由 fontSeg 单独管
         slotButtons["bar1"] = findViewById(R.id.btn_fore_color)
-        slotButtons["bar2"] = findViewById(R.id.btn_new_entry)
-        slotButtons["bar3"] = findViewById(R.id.btn_drawer_toggle)
+        slotButtons["bar2"] = findViewById(R.id.btn_bold)
+        slotButtons["bar3"] = findViewById(R.id.btn_new_entry)
+        slotButtons["bar4"] = findViewById(R.id.btn_drawer_toggle)
         slotButtons["side0"] = findViewById(R.id.btn_add_todo)
         slotButtons["side1"] = findViewById(R.id.btn_tags)
         slotButtons["side2"] = findViewById(R.id.btn_todo)
+        fontSeg = findViewById(R.id.font_segmented)
+        fontSeg.setStepSilently(fontStep)
+        fontSeg.onStepSelected = { step -> setFontStep(step) }
+        // 固定槽位：长按只提示，不弹换功能菜单
+        fontSeg.onLongPress = { toast("字号键固定在这儿；其它键可以长按换功能") }
     }
 
     /**
@@ -608,6 +720,9 @@ class MainActivity : AppCompatActivity() {
     private fun applyDock() {
         val p = pal()
         dockButtons.clear()
+        // 字号胶囊：固定槽位，只跟主题走，永远可见
+        fontSeg.applyPalette(p)
+        fontSeg.setStepSilently(fontStep)
         for (slot in HomeDock.ALL_SLOTS) {
             val b = slotButtons[slot] ?: continue
             val action = HomeDock.slot(this, slot)
@@ -628,9 +743,9 @@ class MainActivity : AppCompatActivity() {
             // 长按 = 改这个位置放什么（不用进设置就能摆）
             b.setOnLongClickListener { showSlotPicker(slot); true }
         }
-        // 整排都被留空时别留一条白板
-        bottomBar.visibility =
-            if (HomeDock.BAR_SLOTS.all { HomeDock.slot(this, it) == HomeDock.NONE }) View.GONE else View.VISIBLE
+        // v2.8：底栏永远可见（字号胶囊固定在第一格，不能整条收掉）；
+        // 右侧键列仍然「全留空就收起」
+        bottomBar.visibility = View.VISIBLE
         sideActions.visibility =
             if (HomeDock.SIDE_SLOTS.all { HomeDock.slot(this, it) == HomeDock.NONE }) View.GONE else View.VISIBLE
         // 把「抽屉是否开着」「待办面板是否开着」的状态补回按钮上
@@ -638,13 +753,25 @@ class MainActivity : AppCompatActivity() {
         dockButtons["todo"]?.isActivated = todoPanelOpen
         refreshDockFaces()
     }
+
+    /** 点胶囊某一段：换档位 → 写 prefs → 刷键面（v2.8 一处改，三处同步） */
+    private fun setFontStep(step: Int) {
+        fontStep = EditorFormat.normalizeStep(step)
+        editor.setFontSize(EditorFormat.sizeOf(fontStep))
+        EditorFormat.saveStep(this, fontStep)
+        fontSeg.setStepSilently(fontStep)
+        // 兜底：如果用户把「字号」也塞进了别的槽位（第二处入口），那枚按钮的文字跟着变
+        dockButtons["font"]?.text = EditorFormat.labelOf(fontStep)
+    }
     
 /** 按钮上的字要跟着状态变（字号档位、当前字色、当前待办标签） */
     private fun refreshDockFaces() {
+        // 字号胶囊永远显示当前档位（不依赖槽位配置）
+        fontSeg.setStepSilently(fontStep)
         for ((action, b) in dockButtons) {
             when (action) {
                 "new_entry" -> b.text = "✏ log新日志"
-                "font" -> b.text = fontLabels[fontStep]
+                "font" -> b.text = EditorFormat.labelOf(fontStep)
                 "color" -> {
                     b.text = "字色"
                     b.setTextColor(displayForeColor())
@@ -688,7 +815,7 @@ class MainActivity : AppCompatActivity() {
             "export" -> startExport()
             "settings" -> {
                 saveNow()
-                startActivity(Intent(this, SettingsActivity::class.java))
+                startActivity(Intent(this, SettingsHomeActivity::class.java))
                 overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
             }
             "bold" -> editor.setBold()
@@ -741,6 +868,10 @@ class MainActivity : AppCompatActivity() {
         searchBar.setBackgroundColor(p.surface)
         drawerPanel.background = UiTheme.panelBg(this, p, 18f)
         findViewById<View>(R.id.bottom_divider).setBackgroundColor(p.border)
+        // v2.8：翻页圆点跟主题色；三条底栏也统一白底
+        pageDots.applyAccent(p.accent)
+        aiBar.setBackgroundColor(p.surface)
+        toolBar.setBackgroundColor(p.surface)
         editor.setBackgroundColor(p.editorBg)
         // 待办面板与它的标题也跟着主题
         todoPanel.setBackgroundColor(p.surface)
@@ -898,6 +1029,11 @@ class MainActivity : AppCompatActivity() {
             if (drawerOpen) closeDrawer()
             if (searchBar.visibility == View.VISIBLE) closeSearch()
             if (pageReady) newEntry() else pendingSampleEntry = true
+        }
+        // v2.8：桌面小部件点了某一条 → 滚到对应日志
+        intent?.getStringExtra(TodoWidgetProvider.EXTRA_WIDGET_STAMP)?.let { stamp ->
+            pendingWidgetStamp = null
+            jumpToStamp(stamp)
         }
     }
     private val sampleRefreshTask = Runnable { SampleReminder.refresh(this) }
@@ -1317,8 +1453,36 @@ class MainActivity : AppCompatActivity() {
         // 切走时无条件刷一次常驻通知：保证离开 App 那一刻，通知栏的待办集（含置顶）是准
         handler.removeCallbacks(todoNotifTask)
         if (TodoNotificationService.running) TodoNotificationService.refresh(this)
+        // v2.8：桌面小部件跟着刷一次（小部件不会自己知道正文变了）
+        TodoWidgetProvider.notifyAll(this)
         // 采样进度同上：saveNow 是异步写盘，延后 1.2 秒再算，读到的才是刚存下的正
         refreshSampleSoon()
+    }
+
+    /** 桌面小部件点了某一条：滚到对应日志（按时间戳定位，和「日历跳转」同一套） */
+    private fun jumpToStamp(stamp: String) {
+        if (stamp.isBlank()) return
+        if (!pageReady) {
+            pendingWidgetStamp = stamp
+            return
+        }
+        pagerHost.setCurrentPage(0, true)
+        val safe = stamp.replace("\\", "\\\\").replace("'", "\\'")
+        val js = """
+            (function(){
+              var ds = RE.editor.children;
+              for (var i = 0; i < ds.length; i++) {
+                if ((ds[i].textContent || '').indexOf('$safe') >= 0) {
+                  ds[i].scrollIntoView({block: 'start', behavior: 'smooth'});
+                  return 'true';
+                }
+              }
+              return 'false';
+            })()
+        """.trimIndent()
+        editor.evaluateJavascript(js) { v ->
+            if (v?.contains("true") != true) toast("没找到这条记录，可能已被删除")
+        }
     }
     override fun onBackPressed() {
         // 返回键分层收起（v2.3）：先关「临时的东西」，最后才退到后台
@@ -1329,16 +1493,15 @@ class MainActivity : AppCompatActivity() {
             searchBar.visibility == View.VISIBLE -> closeSearch()
             drawerOpen -> closeDrawer()
             todoPanelOpen -> closeTodoPanel()
+            // v2.8：在 AI / 工具页按返回，先回日志页（不然「返回」等于直接退出）
+            currentPage != 0 -> pagerHost.setCurrentPage(0, true)
             else -> moveTaskToBack(true)
         }
     }
     // ---------- 工具----------
+    /** 循环档位（「字号」被塞进别的槽位时用；底栏胶囊是直接选档） */
     private fun cycleFontSize() {
-        fontStep = (fontStep + 1) % fontSizes.size
-        // 内核字号档位：选中文字直接套用，折叠光标时影响接下来输入的字
-        editor.setFontSize(fontSizes[fontStep])
-        // 直接在按钮上显示当前大小，替Toast（Toast 排队动画延迟高）
-        dockButtons["font"]?.text = fontLabels[fontStep]
+        setFontStep((fontStep + 1) % EditorFormat.SIZES.size)
     }
     private fun showColorDialog() {
         // 显示「当前生效的待输入颜色」：点过的颜色立刻生效，光标移开后由 re-state 回传同步
@@ -1379,6 +1542,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 v.setOnClickListener {
                     lastForeColor = c
+                    // v2.8：颜色也持久化，重启后还是这个色
+                    EditorFormat.saveColor(this, c)
                     dockButtons["color"]?.setTextColor(displayForeColor())
                     editor.setTextColor(Color.parseColor(c))
                     dialog.dismiss()

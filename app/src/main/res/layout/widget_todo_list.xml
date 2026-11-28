@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4x2 待办小部件（v2.8）：标题 + 5 行 + 底部提示，只读，点一条跳回正文 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/bg_widget"
+    android:padding="10dp">
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="待办"
+        android:textColor="#1A1A1A"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:singleLine="true" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="4dp"
+        android:background="#E8E8E8" />
+
+    <TextView
+        android:id="@+id/widget_row1"
+        style="@style/WidgetRow" />
+
+    <TextView
+        android:id="@+id/widget_row2"
+        style="@style/WidgetRow" />
+
+    <TextView
+        android:id="@+id/widget_row3"
+        style="@style/WidgetRow" />
+
+    <TextView
+        android:id="@+id/widget_row4"
+        style="@style/WidgetRow" />
+
+    <TextView
+        android:id="@+id/widget_row5"
+        style="@style/WidgetRow" />
+
+    <TextView
+        android:id="@+id/widget_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="点一条跳回正文"
+        android:textColor="#9AA0A6"
+        android:textSize="10sp"
+        android:singleLine="true" />
+</LinearLayout>

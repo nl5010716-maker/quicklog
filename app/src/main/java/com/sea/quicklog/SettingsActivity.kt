@@ -2,6 +2,7 @@ package com.sea.quicklog
 
 import android.app.AlertDialog
 import android.app.TimePickerDialog
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -33,6 +34,30 @@ class SettingsActivity : AppCompatActivity() {
         const val KEY_DIVIDER_ENABLED = "divider_enabled"
         const val KEY_DIVIDER_COLOR = "divider_color"
         const val DEFAULT_DIVIDER_COLOR = "#E4E6EB"
+
+        /**
+         * v2.8 起设置拆成分页（`SettingsHomeActivity` 列表 → 这里按 section 只建一张卡）。
+         *
+         * 为什么拆：原来 808 行的单页，加任何一项都要在长文件里找位置，
+         * 改错了还看不清影响面。现在每个入口只看自己那一页。
+         *
+         * 不传 [EXTRA_SECTION] 时仍然显示全部 —— 兼容旧入口（别处的 startActivity 不会断）。
+         */
+        const val EXTRA_SECTION = "settings_section"
+        const val SECTION_APPEARANCE = "appearance"
+        const val SECTION_DOCK = "dock"
+        const val SECTION_NOTIFY = "notify"
+        const val SECTION_DATA = "data"
+        const val SECTION_SAMPLE = "sample"
+
+        /** 分页标题（首页列表和页内标题共用一份，避免两处不一致） */
+        val SECTION_TITLES = linkedMapOf(
+            SECTION_APPEARANCE to "外观",
+            SECTION_DOCK to "主页按键",
+            SECTION_NOTIFY to "通知与待办",
+            SECTION_DATA to "数据与备份",
+            SECTION_SAMPLE to "采样记录"
+        )
 
         /** 待办通知：**一个**待办标签（v2.3 起从多选改成单选）、排序方向（true=新→旧，false=旧→新） */
         const val KEY_TODO_TAG = "todo_tag"
@@ -103,12 +128,32 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "设置"
+            // v2.8：分页进来时标题写这一页的名字；不分页（旧入口）仍叫「设置」
+            val section = intent?.getStringExtra(EXTRA_SECTION)
+            text = SECTION_TITLES[section] ?: "设置"
             textSize = 22f
             setTextColor(pal.text)
             setTypeface(typeface, Typeface.BOLD)
             trackedTexts.add(TrackedText(this, primary = true))
         })
+
+        // v2.8：section 为空 = 老入口，全部显示；否则只建这一页
+        val section = intent?.getStringExtra(EXTRA_SECTION)
+        fun show(vararg names: String) = section == null || names.contains(section)
+
+        if (section != null) {
+            // 分页里给一条「‹ 全部分类」，返回首页列表
+            root.addView(TextView(this).apply {
+                text = "‹ 全部分类"
+                textSize = 13f
+                setTextColor(pal.accent)
+                setPadding(0, dp(8), 0, dp(4))
+                setOnClickListener {
+                    finish()
+                    overridePendingTransition(com.sea.quicklog.R.anim.slide_in_left, com.sea.quicklog.R.anim.slide_out_right)
+                }
+            })
+        }
 
         // ---- 主题色 ----
         val themeCard = card()
@@ -151,7 +196,7 @@ class SettingsActivity : AppCompatActivity() {
             ).apply { marginEnd = dp(18) })
         }
         themeCard.addView(themeRow)
-        root.addView(themeCard, cardParams())
+        if (show(SECTION_APPEARANCE)) root.addView(themeCard, cardParams())
 
         // ---- 界面风格（圆润/方正） ----
         val styleCard = card()
@@ -185,7 +230,7 @@ class SettingsActivity : AppCompatActivity() {
             })
         }
         styleCard.addView(styleRow)
-        root.addView(styleCard, cardParams())
+        if (show(SECTION_APPEARANCE)) root.addView(styleCard, cardParams())
 
         // ---- 日志分割线 ----
         val divCard = card()
@@ -262,17 +307,18 @@ class SettingsActivity : AppCompatActivity() {
             prefs.edit().putBoolean(KEY_DIVIDER_ENABLED, isChecked).apply()
             refreshEnabled()
         }
-        root.addView(divCard, cardParams())
+        if (show(SECTION_APPEARANCE)) root.addView(divCard, cardParams())
 
         // ---- 待办通知（常驻通知栏待办集） ----
-        buildTodoSection()
+        if (show(SECTION_NOTIFY)) buildTodoSection()
+        if (show(SECTION_NOTIFY)) buildPermissionSection()
 
         // ---- 采样记录（每天几笔 + 时段提醒，v2.6） ----
-        buildSampleSection()
+        if (show(SECTION_SAMPLE)) buildSampleSection()
 
         // ---- v2.7：主页按键布局 + 文件保存位置 ----
-        buildDockSection()
-        buildStorageSection()
+        if (show(SECTION_DOCK)) buildDockSection()
+        if (show(SECTION_DATA)) buildStorageSection()
 
         // ---- 底部版本信息 ----
         root.addView(TextView(this).apply {
@@ -710,9 +756,10 @@ class SettingsActivity : AppCompatActivity() {
     private fun buildDockSection() {
         val c = card()
         c.addView(sectionTitle("主页按键布局"))
-        c.addView(infoLine("底部 4 个位置、右侧 3 个位置，点一行就能换成别的功能。主页上长按任意按钮也能直接改，选完立刻生效。"))
+        c.addView(infoLine("底部第 1 格固定是字号胶囊（小｜中｜大），其余 4 格 + 右侧 3 格可以换成任何功能。主页上长按任意按钮也能直接改，选完立刻生效。"))
         c.addView(infoLine("被换下来的功能不会丢，19 项里随时能再摆回来；想清空某个位置就选「留空」。"))
-        for (slot in HomeDock.ALL_SLOTS) {
+        // bar0 是固定槽位，不列出来（列出来也换不掉，只会让人以为坏了）
+        for (slot in HomeDock.EDITABLE_SLOTS) {
             val cur = HomeDock.slot(this, slot)
             val row = TextView(this).apply {
                 text = "${HomeDock.slotName(slot)}   →   ${HomeDock.titleOf(cur)}"
@@ -876,8 +923,58 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /** 从 tags.txt 读全部标签 */
-    private fun loadAllTags(): List<String> {
-        val f = Storage.tagsFile(this)
+    /**
+     * v2.8：后台常驻的三项权限引导。
+     *
+     * 为什么放这里而不是启动就弹：三项都是「不授权也能用，只是体验差一点」，
+     * 一上来就弹三个系统页，用户第一反应是把通知也一起关掉。
+     * 全部跳系统页面由用户自己点，被拒就静默降级（不反复提示、不假装成功）。
+     */
+    private fun buildPermissionSection() {
+        val c = card()
+        c.addView(sectionTitle("后台常驻权限"))
+        c.addView(infoLine("三项都不授权也能用。差别是：提醒可能晚十几分钟、切后台久了会被系统清掉、重启后常驻通知不会自己起来。MIUI / EMUI 上尤其要手动允许。"))
+
+        fun row(label: String, hint: String, action: () -> Unit) {
+            c.addView(TextView(this).apply {
+                text = label
+                textSize = 14f
+                setTextColor(pal.text)
+                setPadding(0, dp(10), 0, dp(2))
+                trackedTexts.add(TrackedText(this, primary = true))
+            })
+            c.addView(infoLine(hint))
+            c.addView(Button(this).apply {
+                text = "去开启"
+                textSize = 13f
+                setOnClickListener { runCatching { action() } }
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2); bottomMargin = dp(4) })
+        }
+
+        row("① 精确闹钟", "有它采样提醒才准点；没有就退到「大概这个时间」") {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:$packageName")))
+            } else {
+                say("当前系统不需要单独授权")
+            }
+        }
+
+        row("② 电池优化白名单", "关掉优化，切后台才不容易被清") {
+            @Suppress("BatteryLife")
+            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
+        }
+
+        row("③ 自启动 / 后台弹出", "MIUI 等系统在这页；允许后重启才会自动恢复常驻") {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+        }
+
+        root.addView(c, cardParams())
+    }
+
+    private fun loadAllTags(): List<String> {        val f = Storage.tagsFile(this)
         return if (f.exists()) f.readLines().filter { it.isNotBlank() } else emptyList()
     }
 

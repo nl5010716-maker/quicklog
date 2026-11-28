@@ -353,8 +353,9 @@ class CalendarActivity : AppCompatActivity() {
         val rest = doneDays % SamplePlan.BATCH
 
         card.addView(TextView(this).apply {
+            // v2.8：加上「本组 x/5」—— 用户原话「5 天累积」，进度要看得见
             text = if (doneDays == 0) "从今天开始：凑够 $target 笔就算一天"
-            else "累计 $doneDays 天达标 · 已解锁 $batches 组（每 ${SamplePlan.BATCH} 天一组）"
+            else "累计 $doneDays 天达标 · 已解锁 $batches 组 · 本组 $rest/${SamplePlan.BATCH}"
             textSize = 13f
             setTextColor(pal.textSub)
             setPadding(0, dp(8), 0, dp(10))

@@ -43,9 +43,14 @@
         </activity>
 
         <activity
-            android:name=".SettingsActivity"
+            android:name=".SettingsHomeActivity"
             android:label="设置"
             android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".SettingsActivity"
+            android:label="设置"
+            android:parentActivityName=".SettingsHomeActivity" />
 
         <activity
             android:name=".CalendarActivity"
@@ -88,6 +93,21 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
+        </receiver>
+
+        <!-- v2.8：桌面待办小部件（4x2 列表；往下拉窄自动切成 4x1 一行版，只读）
+             exported=false：只有系统桌面能拉起它，不给别的 App 留入口。
+             两个尺寸共用一个 Provider —— 按高度分支，不做两套代码。 -->
+        <receiver
+            android:name=".TodoWidgetProvider"
+            android:exported="false"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/todo_widget_list_info" />
         </receiver>
     </application>
 </manifest>
