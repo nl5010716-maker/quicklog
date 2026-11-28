@@ -700,7 +700,7 @@ class MainActivity : AppCompatActivity() {
         slotButtons.clear()
         // bar0 是固定槽位（字号胶囊），不进 slotButtons —— 它由 fontSeg 单独管
         slotButtons["bar1"] = findViewById(R.id.btn_fore_color)
-        slotButtons["bar2"] = findViewById(R.id.btn_bold)
+        slotButtons["bar2"] = findViewById(R.id.btn_bold_dock)
         slotButtons["bar3"] = findViewById(R.id.btn_new_entry)
         slotButtons["bar4"] = findViewById(R.id.btn_drawer_toggle)
         slotButtons["side0"] = findViewById(R.id.btn_add_todo)

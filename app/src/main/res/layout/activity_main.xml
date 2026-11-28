@@ -216,7 +216,7 @@
                 android:text="字色" />
 
             <Button
-                android:id="@+id/btn_bold"
+                android:id="@+id/btn_bold_dock"
                 style="@style/ToolButton"
                 android:layout_marginStart="4dp"
                 android:text="B"
