@@ -79,7 +79,7 @@ class GrowthPanel @JvmOverloads constructor(
         val todayCount = counts[today] ?: 0
 
         // ---- 今日进度 ----
-        content.addView(sectionCard {
+        addCard {
             addView(kv("今天", if (enabled) "已记 $todayCount / $target 笔" else "还没开启采样"))
             addView(
                 if (enabled && todayCount >= target) "今天达标 ✓ 收工"
@@ -87,7 +87,7 @@ class GrowthPanel @JvmOverloads constructor(
                 else "去「设置 → 采样记录」定一天几笔",
                 pal.textSub
             )
-        })
+        }
 
         // ---- 累计 / 本组 ----
         val start = SamplePlan.startDay(prefs)
@@ -95,7 +95,7 @@ class GrowthPanel @JvmOverloads constructor(
         val batches = doneDays / SamplePlan.BATCH
         val rest = doneDays % SamplePlan.BATCH
 
-        content.addView(sectionCard {
+        addCard {
             addView("累计 $doneDays 天达标 · 已解锁 $batches 组", pal.text)
             // 5 格本组进度
             val bar = LinearLayout(context).apply {
@@ -119,10 +119,10 @@ class GrowthPanel @JvmOverloads constructor(
             }
             addView(bar)
             addView("本组 $rest/${SamplePlan.BATCH}（满 ${SamplePlan.BATCH} 天解锁一组）", pal.textSub)
-        })
+        }
 
         // ---- 最近 14 天 ----
-        content.addView(sectionCard {
+        addCard {
             addView("最近 14 天", pal.text)
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL
@@ -152,7 +152,7 @@ class GrowthPanel @JvmOverloads constructor(
             }
             addView(row)
             addView("每格一天，越深写得越多；空的是没记", pal.textSub)
-        })
+        }
 
         // ---- 打开完整日历（一行文字链，不是功能列表） ----
         content.addView(TextView(context).apply {
@@ -173,6 +173,14 @@ class GrowthPanel @JvmOverloads constructor(
 
     // ---- 小工具 ----
 
+    /**
+     * 一张卡：**只负责造好、不负责挂上去**。
+     *
+     * v2.9.0 的崩溃就是这里：这个方法内部 `content.addView(card)` 挂了一次，
+     * 调用处又 `content.addView(sectionCard{...})` 挂了第二次 ——
+     * 同一个 View 二次 addView → `IllegalStateException: The specified child already has a parent`
+     * → 一进主页就闪退。现在只返回，挂载由调用处做一次。
+     */
     private fun sectionCard(build: LinearLayout.() -> Unit): LinearLayout {
         val card = LinearLayout(context).apply {
             orientation = VERTICAL
@@ -184,10 +192,14 @@ class GrowthPanel @JvmOverloads constructor(
             }
         }
         card.build()
-        return card.also {
-            val lp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
-            content.addView(it, lp)
-        }
+        return card
+    }
+
+    private fun addCard(build: LinearLayout.() -> Unit) {
+        content.addView(
+            sectionCard(build),
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+        )
     }
 
     private fun LinearLayout.addView(text: String, color: Int) {

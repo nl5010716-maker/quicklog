@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <link rel="stylesheet" type="text/css" href="../app/src/main/assets/normalize.css">
+  <link rel="stylesheet" type="text/css" href="../app/src/main/assets/style.css">
+  <title>pending</title>
+</head>
+<body>
+<!--
+  回车换行后字号/字色是否保留（v2.9.1 的格式锚点）。
+
+  用户的原话：「换行后即便显示是大字号红色，还是会变回中字号黑色」。
+  这个测试就按那条路径走：
+    点档位 → 打字 → 模拟回车（beforeinput: insertParagraph）→ 再打一个字
+  然后量两个字的 computed font-size / color，必须一致，且等于档位像素。
+
+  跑法：tools\run-font-test.ps1（Edge headless，看 <title> 里的 JSON，pass 必须 true）。
+-->
+<div id="editor" contenteditable="true"></div>
+<script type="text/javascript" src="../app/src/main/assets/rich_editor.js"></script>
+<script type="text/javascript">
+(function () {
+  var out = { tiers: [2, 4, 6], expectPx: [14, 18, 30] };
+  window.onerror = function (m, s, l) {
+    document.title = JSON.stringify({ error: String(m), line: l, pass: false });
+    return true;
+  };
+
+  // 在真机上这些是 location.href = "re-xxx://…"（通知宿主），普通浏览器里会让页面导航走掉，
+  // 测试里把「回传宿主」这一类函数全换成空函数。
+  RE.callback = function () {};
+  RE.enabledEditingItems = function () {};
+  RE.suppressSync = function () {};
+
+  function seed(text) {
+    RE.editor.innerHTML = '<div class="ql-entry"><div class="ql-line">' +
+      '<span style="color:#9E9E9E">[Wed 2026-11-28 10:00:00]</span> ' +
+      '<span style="color:#1A1A1A">' + text + '</span></div></div>';
+    return RE.editor.querySelector('.ql-line');
+  }
+
+  function caretAtEndOfLastSpan(line) {
+    var span = line.lastElementChild;
+    var tn = span.firstChild || span.appendChild(document.createTextNode(''));
+    var r = document.createRange();
+    r.setStart(tn, tn.nodeValue.length);
+    r.collapse(true);
+    var s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  }
+
+  /** 找「包住某个字符」的元素，用来量它真正生效的样式 */
+  function wrapOfChar(ch) {
+    var walker = document.createTreeWalker(RE.editor, NodeFilter.SHOW_TEXT, null);
+    var n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue && n.nodeValue.indexOf(ch) >= 0) {
+        var el = n.parentElement;
+        while (el && el !== RE.editor) {
+          if (el.tagName === 'FONT' || el.tagName === 'SPAN') return el;
+          el = el.parentElement;
+        }
+        return n.parentElement;
+      }
+    }
+    return null;
+  }
+
+  function px(el) {
+    return el ? Math.round(parseFloat(window.getComputedStyle(el).fontSize)) : null;
+  }
+
+  function colorOf(el) {
+    return el ? window.getComputedStyle(el).color : null;
+  }
+
+  function pressEnter() {
+    var ev = new InputEvent('beforeinput', {
+      inputType: 'insertParagraph', bubbles: true, cancelable: true
+    });
+    var notPrevented = RE.editor.dispatchEvent(ev);
+    return !notPrevented;             // true = 被我们的 insertLineInEntry 接管了
+  }
+
+  // ---- E：回车之后那一行，字号还对不对 ----
+  out.afterEnter = {};
+  out.tiers.forEach(function (size) {
+    var line = seed('\u200B');
+    caretAtEndOfLastSpan(line);
+    RE.prepareInsert();
+    RE.setFontSize(String(size));
+    document.execCommand('insertText', false, 'A');
+    var intercepted = pressEnter();
+    document.execCommand('insertText', false, 'B');
+    out.afterEnter['size' + size] = {
+      pxA: px(wrapOfChar('A')),
+      pxB: px(wrapOfChar('B')),
+      intercepted: intercepted,
+      lines: RE.editor.querySelectorAll('.ql-line').length,
+      anchor: !!RE.editor.querySelector('font[data-ql-anchor]')
+    };
+    RE.wanted = { size: null, color: null };   // 每一档独立测
+  });
+
+  // ---- F：回车之后那一行，颜色还对不对（红字）----
+  var lineRed = seed('\u200B');
+  caretAtEndOfLastSpan(lineRed);
+  RE.prepareInsert();
+  RE.setFontSize('6');
+  RE.setTextColor('#FF3B30');
+  document.execCommand('insertText', false, 'R');
+  pressEnter();
+  document.execCommand('insertText', false, 'S');
+  out.afterEnterRed = {
+    colorR: colorOf(wrapOfChar('R')),
+    colorS: colorOf(wrapOfChar('S')),
+    pxS: px(wrapOfChar('S'))
+  };
+
+  // ---- G：连按两次回车，第二行仍然继承（锚点不能只在第一行生效）----
+  RE.wanted = { size: null, color: null };
+  var line2 = seed('\u200B');
+  caretAtEndOfLastSpan(line2);
+  RE.prepareInsert();
+  RE.setFontSize('2');
+  pressEnter();
+  pressEnter();
+  document.execCommand('insertText', false, 'C');
+  out.afterTwoEnters = { pxC: px(wrapOfChar('C')) };
+
+  // ---- 断言 ----
+  var ok = out.tiers.every(function (size, i) {
+    var r = out.afterEnter['size' + size];
+    return r.intercepted === true && r.pxB === out.expectPx[i] && r.pxA === out.expectPx[i];
+  });
+  var redOk = out.afterEnterRed.colorS === 'rgb(255, 59, 48)' &&
+              out.afterEnterRed.colorR === 'rgb(255, 59, 48)';
+  var twoOk = out.afterTwoEnters.pxC === 14;
+
+  out.pass = ok && redOk && twoOk;
+  document.title = JSON.stringify(out);
+})();
+</script>
+</body>
+</html>

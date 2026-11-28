@@ -252,6 +252,104 @@ RE.editor.addEventListener('input', function() {
 });
 // ===== end PATCH(QuickLog) =====
 
+// ===== PATCH(QuickLog v2.9.1): 格式锚点 —— 显示什么，下一个字就是什么 =====
+//
+// 用户的死结：点了大号红字，**回车换行后打出来的又是中号黑**，按钮却还显示大号红。
+//
+// v2.8.0 试过「回车后重贴 execCommand('fontSize')」，结果更糟 ——
+// 内核在已有 <font> 上再执行一次会拆合节点，行盒被撑高、里面的字还是旧字号，
+// 屏幕上就是「格子变大、字没变」。那一整块已删，别再捡回来。
+//
+// 现在的做法：**格式锚点**。
+// 空行里放一个零宽字符，包进 `<font size=N [style=color]>`，
+// 光标落在字符「之后、且仍在这个 font 内部」。之后输入的字就长在这层里 ——
+// 字和行高一起变，不是只有格子变大。
+//
+// 两条纪律：
+//  1. **折叠光标 + 空行 → 只放锚点，不调 execCommand**（execCommand 在空行上只会留下空气泡）。
+//  2. **有选区 → 照旧 execCommand**（给选中的文字套格式，这条一直是对的）。
+RE.wanted = { size: null, color: null };
+
+/** 当前光标所在的行（优先 .ql-line，退回 .ql-entry） */
+RE.anchorLine = function() {
+    try {
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return null;
+        var n = sel.getRangeAt(0).startContainer;
+        var l = RE.lineBlockOf(n);
+        return l || RE.entryOf(n);
+    } catch (e) {
+        return null;
+    }
+};
+
+/** 这一行除了零宽字符/空白还有没有内容 */
+RE.lineBlank = function(line) {
+    if (!line || line.nodeType !== 1) return false;
+    var t = String(line.textContent || '').replace(/\u200B/g, '').trim();
+    return t.length === 0;
+};
+
+/** 新日志那一行：时间戳之后还有没有内容（时间戳本身不算） */
+RE.lineBlankAfterStamp = function(line) {
+    if (!line || line.nodeType !== 1) return false;
+    var raw = String(line.textContent || '').replace(/\u200B/g, '');
+    var rest = raw.replace(/^\s*\[[^\]]*\]/, '').trim();
+    return rest.length === 0;
+};
+
+/**
+ * 在指定块里放锚点并定位光标。
+ * @param block 目标块（通常是 .ql-line）
+ */
+RE.placeAnchor = function(block) {
+    if (!block || block.nodeType !== 1) return;
+    var w = RE.wanted;
+    // 先清掉这个块里旧的锚点，避免叠加（叠两层会让字号忽大忽小）
+    var old = block.querySelectorAll('font[data-ql-anchor]');
+    for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);
+
+    var range = document.createRange();
+    if (w.size === null && !w.color) {
+        if (!block.firstChild) block.appendChild(document.createElement('br'));
+        range.setStart(block, 0);
+        range.collapse(true);
+    } else {
+        var f = document.createElement('font');
+        if (w.size !== null) f.setAttribute('size', String(w.size));
+        // 颜色用内联 style：不覆盖 style.css 的 font[size] 像素规则，也不走 execCommand
+        if (w.color) f.style.color = w.color;
+        f.setAttribute('data-ql-anchor', '1');
+        var t = document.createTextNode('\u200B');
+        f.appendChild(t);
+        block.appendChild(f);
+        range.setStart(t, 1);   // 关键：光标在零宽字符「之后」，仍在 font 内部
+        range.collapse(true);
+    }
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+};
+
+/** 宿主同步「我现在想要什么格式」：页面就绪、点胶囊、点色板时各调一次 */
+RE.setWanted = function(size, color) {
+    RE.wanted.size = (size === null || size === undefined) ? null : parseInt(size, 10);
+    RE.wanted.color = color ? RE.toHex(color) : null;
+    var l = RE.anchorLine();
+    if (l && RE.lineBlank(l)) RE.placeAnchor(l);
+};
+
+/** 新条目（「log新日志」）末尾补锚点：时间戳之后那一截才该继承格式 */
+RE.anchorNewEntry = function() {
+    var entries = RE.editor.querySelectorAll('.ql-entry');
+    if (!entries.length) return;
+    var last = entries[entries.length - 1];
+    var lines = last.querySelectorAll('.ql-line');
+    var target = lines.length ? lines[lines.length - 1] : last;
+    if (RE.lineBlankAfterStamp(target)) RE.placeAnchor(target);
+};
+// ===== end PATCH(QuickLog v2.9.1) =====
+
 
 RE.setBold = function() {
     RE.toggleInline('bold');
@@ -287,11 +385,19 @@ RE.setNumbers = function() {
 
 RE.setTextColor = function(color) {
     RE.restorerange();
-    document.execCommand("styleWithCSS", null, true);
-    document.execCommand('foreColor', false, color);
-    document.execCommand("styleWithCSS", null, false);
+    var hex = RE.toHex(color);
+    // v2.9.1：先记下「我要什么颜色」——空行的情况靠它重建锚点，不走 execCommand
+    RE.wanted.color = hex || null;
+    var line = RE.isCollapsed() ? RE.anchorLine() : null;
+    if (line && RE.lineBlank(line)) {
+        RE.placeAnchor(line);
+    } else {
+        document.execCommand("styleWithCSS", null, true);
+        document.execCommand('foreColor', false, color);
+        document.execCommand("styleWithCSS", null, false);
+    }
     // PATCH(QuickLog): 记住「我刚点的颜色」，让色板立刻反映「下一个字会是什么颜色」
-    RE.setPending('foreColor', RE.toHex(color));
+    RE.setPending('foreColor', hex);
     RE.suppressSync();
     RE.enabledEditingItems();
 }
@@ -321,7 +427,14 @@ RE.setTextBackgroundColor = function(color) {
 // 这里不碰 color、不碰 bold，字色和粗细都跟着上下文走。
 RE.setFontSize = function(fontSize){
     RE.restorerange();
-    document.execCommand("fontSize", false, fontSize);
+    // v2.9.1：记下档位。空行只放锚点，有选区才让内核去套（见文件头「格式锚点」那节）
+    RE.wanted.size = parseInt(fontSize, 10);
+    var line = RE.isCollapsed() ? RE.anchorLine() : null;
+    if (line && RE.lineBlank(line)) {
+        RE.placeAnchor(line);
+    } else {
+        document.execCommand("fontSize", false, fontSize);
+    }
     RE.backuprange();
 }
 
@@ -967,6 +1080,9 @@ RE.upgradeDocument = function() {
 RE.appendEntry = function(html) {
     RE._appendEntry(html);
     RE.focus();
+    // v2.9.1：新条目里也给一个格式锚点（时间戳之后那一截），
+    // 否则「点大号 → 记一条 → 直接打字」还是中号黑
+    RE.anchorNewEntry();
     RE.refreshDividers();
     RE.callback();
 };
@@ -1327,20 +1443,31 @@ RE.insertLineInEntry = function() {
             moved = null;
         }
     }
-    if (moved && (moved.textContent.replace(/[\s\u200B]/g, '').length > 0 || moved.querySelector('img'))) {
+    var hasTail = !!(moved && (moved.textContent.replace(/[\s\u200B]/g, '').length > 0 || moved.querySelector('img')));
+    var wantsFormat = (RE.wanted && (RE.wanted.size !== null || RE.wanted.color));
+    if (hasTail) {
         nl.appendChild(moved);
-    } else {
+    } else if (!wantsFormat) {
+        // 没有格式要求：给一个 <br> 让光标有地方落（老行为）
         nl.appendChild(document.createElement('br'));
     }
+    // 有格式要求时不预放 <br>：交给 placeAnchor 放锚点，否则 <br> + 锚点会多出一行空行
 
     if (isEntryItself) entry.appendChild(nl);
     else line.parentNode.insertBefore(nl, line.nextSibling);
 
-    var r = document.createRange();
-    r.setStart(nl, 0);
-    r.collapse(true);
-    sel.removeAllRanges();
-    sel.addRange(r);
+    if (hasTail) {
+        // 回车是从「已有内容中间」劈开的：光标停在劈开处，格式跟着原来那截走
+        var r = document.createRange();
+        r.setStart(nl, 0);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+    } else {
+        // 纯空行：放格式锚点，光标落到带格式的零宽字符之后 ——
+        // 这样换行后打出来的字才是「按钮上显示的那一档 + 那个颜色」
+        RE.placeAnchor(nl);
+    }
 
     RE.refreshDividers();
     RE.callback();

@@ -11,8 +11,8 @@ android {
         applicationId = "com.sea.quicklog"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "2.9.0"
+        versionCode = 22
+        versionName = "2.9.1"
     }
 
     // APK 输出文件名带应用名和版本号，无需手动重命名
