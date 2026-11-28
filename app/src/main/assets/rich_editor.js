@@ -252,78 +252,6 @@ RE.editor.addEventListener('input', function() {
 });
 // ===== end PATCH(QuickLog) =====
 
-// ===== PATCH(QuickLog v2.8): 字号 / 字色「粘性记忆」 =====
-// 用户原话：「换行之后虽然还会显示前面用的字体状态，但是输出又会变回中+黑色」。
-// 根因两条：
-//  ① execCommand('insertParagraph') 会清空内核的 typing style —— 下一行回到默认 17px 黑字；
-//  ② 上面的 pending 层是「一次性」的：selectionchange 一发生就清掉，而回车换行正好触发它。
-// 这里补一层**粘性**记忆（sticky）：只有用户主动改字号/字色才更新，
-// 光标移动、换行、切页都不清；在「空行 / 新条目 / 文末」重贴一次 typing style。
-//
-// 为什么只在空行重贴：用户在旧段落中间打字时，浏览器会自然沿用该段落既有格式，
-// 这时硬贴会把他写进标题里的字也改成 30px。空行才是「新写的一行」，需要继承。
-RE.sticky = { size: null, color: null };
-
-RE.setStickySize = function(size) {
-    RE.sticky.size = (size === null || size === undefined) ? null : parseInt(size, 10);
-};
-
-RE.setStickyColor = function(color) {
-    RE.sticky.color = color ? RE.toHex(color) : null;
-};
-
-/** 把粘性格式贴到当前折叠光标上（不动任何文本，只设 typing style） */
-RE.applySticky = function() {
-    if (!RE.isCollapsed()) return;
-    try {
-        if (RE.sticky.size !== null) {
-            document.execCommand('fontSize', false, RE.sticky.size);
-        }
-        if (RE.sticky.color) {
-            document.execCommand('styleWithCSS', null, true);
-            document.execCommand('foreColor', false, RE.sticky.color);
-            document.execCommand('styleWithCSS', null, false);
-        }
-        RE.backuprange();
-    } catch (e) {
-        // 记忆失败不影响输入，绝不把异常抛给用户
-    }
-};
-
-/** 当前行是不是空的（只剩零宽空格 / 空白也算空） */
-RE.isCaretOnEmptyLine = function() {
-    try {
-        var sel = window.getSelection();
-        if (!sel || !sel.rangeCount) return false;
-        var range = sel.getRangeAt(0);
-        var line = RE.lineBlockOf(range.startContainer) || range.startContainer;
-        if (line && line.nodeType !== 1) line = line.parentElement;
-        if (!line) return false;
-        var text = String(line.textContent || '').replace(/[\s\u200B]/g, '');
-        return text.length === 0;
-    } catch (e) {
-        return false;
-    }
-};
-
-/** 空行才重贴，避免覆盖旧段落里既有格式 */
-RE.applyStickyIfEmptyLine = function() {
-    if (RE.isCaretOnEmptyLine()) RE.applySticky();
-};
-
-// 浏览器默认路径（光标不在 .ql-entry 里）回车后：等一帧再判断是不是空行
-RE.editor.addEventListener('input', function(e) {
-    if (e && e.inputType === 'insertParagraph') {
-        setTimeout(function() { RE.applyStickyIfEmptyLine(); }, 0);
-    }
-});
-RE.editor.addEventListener('keyup', function(e) {
-    if (!e) return;
-    if (e.keyCode === 13 || e.which === 13) {
-        setTimeout(function() { RE.applyStickyIfEmptyLine(); }, 0);
-    }
-});
-// ===== end PATCH(QuickLog v2.8) =====
 
 RE.setBold = function() {
     RE.toggleInline('bold');
@@ -364,8 +292,6 @@ RE.setTextColor = function(color) {
     document.execCommand("styleWithCSS", null, false);
     // PATCH(QuickLog): 记住「我刚点的颜色」，让色板立刻反映「下一个字会是什么颜色」
     RE.setPending('foreColor', RE.toHex(color));
-    // PATCH(QuickLog v2.8): 同时写进粘性记忆 —— 换行/切页都不清，重启后由宿主回灌
-    RE.setStickyColor(color);
     RE.suppressSync();
     RE.enabledEditingItems();
 }
@@ -396,8 +322,6 @@ RE.setTextBackgroundColor = function(color) {
 RE.setFontSize = function(fontSize){
     RE.restorerange();
     document.execCommand("fontSize", false, fontSize);
-    // PATCH(QuickLog v2.8): 档位进粘性记忆，回车换行后由 applySticky 重贴
-    RE.setStickySize(fontSize);
     RE.backuprange();
 }
 
@@ -1043,8 +967,6 @@ RE.upgradeDocument = function() {
 RE.appendEntry = function(html) {
     RE._appendEntry(html);
     RE.focus();
-    // PATCH(QuickLog v2.8): 新条目同样继承字号 / 字色（与回车换行一致）
-    RE.applySticky();
     RE.refreshDividers();
     RE.callback();
 };
@@ -1419,10 +1341,6 @@ RE.insertLineInEntry = function() {
     r.collapse(true);
     sel.removeAllRanges();
     sel.addRange(r);
-
-    // PATCH(QuickLog v2.8): 新的一行继承「字号 / 字色」——
-    // 不贴的话，内核在这里已经把 typing style 清了，下一行就是默认 17px 黑字
-    RE.applySticky();
 
     RE.refreshDividers();
     RE.callback();

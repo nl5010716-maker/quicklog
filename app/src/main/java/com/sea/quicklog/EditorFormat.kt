@@ -69,9 +69,9 @@ object EditorFormat {
         UiTheme.prefs(ctx).edit().putString(KEY_FORE_COLOR, normalizeColor(color)).apply()
     }
 
-    /** 页面加载完回灌：让「重启后第一次打字」就是上次的档位与颜色 */
-    fun applyToEditor(ctx: Context, editor: jp.wasabeef.richeditor.RichEditor) {
-        editor.setFontSize(sizeOf(step(ctx)))
-        editor.setTextColor(android.graphics.Color.parseColor(color(ctx)))
-    }
+    // 注意：**不要**在这里加「打开页面就把档位/颜色回灌给编辑器」的方法。
+    // v2.8.0 试过（applyToEditor），页面就绪时对文末再跑一次 execCommand("fontSize")，
+    // 屏幕上就是「字没变大、行盒被撑高」—— 正是 v2.7.1 已经修掉的那个坑。
+    // 字号/字色的渲染路径只允许一条：用户点胶囊/色板 → RichEditor.setFontSize / setTextColor。
+    // 这里只负责「记住用户上次选了哪一档」，纯 UI 状态。
 }

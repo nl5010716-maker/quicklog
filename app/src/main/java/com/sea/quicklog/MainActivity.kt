@@ -343,9 +343,11 @@ class MainActivity : AppCompatActivity() {
             pageReady = ready
             if (ready) {
                 applyAppearance()
-                // v2.8：页面就绪后把上次的档位 / 颜色回灌进编辑器，
-                // 保证「重启后第一次打字」就是上次那套格式（不靠用户再点一次）
-                EditorFormat.applyToEditor(this, editor)
+                // v2.8.1 修正：这里原来会调 EditorFormat.applyToEditor 回灌字号/字色，
+                // 结果在页面刚就绪时对文末又执行了一次 execCommand("fontSize")，
+                // 屏幕上出现「字没变大、行盒被撑高」的老毛病（就是 v2.7.1 修掉的那个）。
+                // 现在**回到 v2.7.1 的行为**：页面就绪只做外观和滚动，不碰内核格式。
+                // 胶囊记住的档位只是"上次选的那一档"，点一下才真正生效。
                 editor.postDelayed({ scrollEditorToEnd() }, 150)
                 // 从小部件点进来：等滚动定位完成后再跳，否则会被「滚到文末」盖掉
                 pendingWidgetStamp?.let { stamp ->
