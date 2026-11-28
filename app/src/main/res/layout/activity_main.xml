@@ -11,13 +11,19 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- v2.8：三页容器（日志 / AI / 工具），左右边缘 16dp 起手翻页。
              三页常驻不销毁 —— 销毁会重建 WebView，正文弹回顶部、光标丢失。 -->
         <com.sea.quicklog.PagerHost
             android:id="@+id/pager_host"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1">
+
+            <!-- 第①页（左）：成长记录 —— 直接是内容，不是一排按钮 -->
+            <FrameLayout
+                android:id="@+id/page_growth"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#FFFFFF" />
 
             <!-- 第①页：日志（搜索栏 + 编辑器） -->
             <LinearLayout
@@ -73,104 +79,14 @@
             android:focusableInTouchMode="true"
             android:background="#FFFFFF" />
             </LinearLayout>
-
-            <!-- 第②页：AI 轻量入口（v2.8 只做入口；画像/摘要/推送等能力升级在 v2.9） -->
-            <LinearLayout
+            <!-- 第③页（右）：「知了」对话 —— 直接能聊，不再是入口按钮 -->
+            <FrameLayout
                 android:id="@+id/page_ai"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:background="#FFFFFF"
-                android:gravity="center_horizontal"
-                android:padding="20dp">
-
-                <TextView
-                    android:id="@+id/tv_ai_title"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🤖 AI 助手"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    android:textColor="#1A1A1A" />
-
-                <TextView
-                    android:id="@+id/tv_ai_hint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center"
-                    android:text="它读的是你整份日志：问「这周干了什么」比翻记录快"
-                    android:textSize="13sp"
-                    android:textColor="#9AA0A6" />
-
-                <Button
-                    android:id="@+id/btn_ai_open"
-                    style="@style/ToolButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:text="打开 AI 助手" />
-
-                <Button
-                    android:id="@+id/btn_ai_web2"
-                    style="@style/ToolButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="🌐 网页版（接口不通时兜底）" />
-            </LinearLayout>
-
-            <!-- 第③页：工具（待办 / 日历 / 采样成长） -->
-            <LinearLayout
-                android:id="@+id/page_tools"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:background="#FFFFFF"
-                android:gravity="center_horizontal"
-                android:padding="20dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🧰 工具"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    android:textColor="#1A1A1A" />
-
-                <Button
-                    android:id="@+id/btn_tool_todo"
-                    style="@style/ToolButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:text="☑ 待办集" />
-
-                <Button
-                    android:id="@+id/btn_tool_calendar"
-                    style="@style/ToolButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="📅 日历" />
-
-                <Button
-                    android:id="@+id/btn_tool_sample"
-                    style="@style/ToolButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="🎯 采样成长" />
-
-                <Button
-                    android:id="@+id/btn_tool_search"
-                    style="@style/ToolButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="🔍 检索正文" />
-            </LinearLayout>
+                android:background="#FFFFFF" />
         </com.sea.quicklog.PagerHost>
+
 
         <!-- 翻页圆点：底栏正上方居中（手机桌面手感） -->
         <com.sea.quicklog.PageDots
@@ -241,42 +157,6 @@
                 android:textSize="17sp" />
         </LinearLayout>
 
-            <!-- 第②页底栏：一句话问 AI（回车跳全屏助手，v2.8 轻量入口） -->
-            <LinearLayout
-                android:id="@+id/ai_bar"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="#FFFFFF"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="6dp"
-                android:visibility="gone">
-
-                <EditText
-                    android:id="@+id/et_ai_quick"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:hint="问 AI 一句，回车发出去"
-                    android:imeOptions="actionSend"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="8dp"
-                    android:singleLine="true"
-                    android:textSize="15sp"
-                    android:background="@android:color/transparent" />
-
-                <Button
-                    android:id="@+id/btn_ai_send"
-                    style="@style/ToolButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="发送" />
-            </LinearLayout>
-
-            <!-- 第③页底栏：只留回日志（工具都在页面上，不需要额外按键） -->
             <LinearLayout
                 android:id="@+id/tool_bar"
                 android:layout_width="match_parent"
@@ -389,7 +269,7 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal">
 
-            <Button android:id="@+id/btn_ai" style="@style/ToolButton" android:text="🤖 AI 助手" />
+            <Button android:id="@+id/btn_ai" style="@style/ToolButton" android:text="🫧 知了" />
             <Button android:id="@+id/btn_ai_web" style="@style/ToolButton" android:text="🌐 网页版" />
         </LinearLayout>
 

@@ -137,7 +137,7 @@ class AiChatActivity : AppCompatActivity() {
         }
         bar.addView(toolButton("‹") { finish() })
         bar.addView(TextView(this).apply {
-            text = "🤖 AI 助手"
+            text = "🫧 知了"
             textSize = 16f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(pal.text)

@@ -65,7 +65,7 @@
         <!-- v2.5：接接口的 AI 助手（真对话；日志由它自己读，不用每次贴） -->
         <activity
             android:name=".AiChatActivity"
-            android:label="AI 助手"
+            android:label="知了"
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|keyboardHidden" />

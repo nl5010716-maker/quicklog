@@ -79,12 +79,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomBar: LinearLayout
     /** 字号三档胶囊（v2.8）：固定占底栏第 1 格 */
     private lateinit var fontSeg: FontSizeSegmented
-    /** 三页容器（v2.8）：日志 / AI / 工具 */
+    /** 三页容器（v2.9）：左=成长 ｜ 中=日志 ｜ 右=知了 */
     private lateinit var pagerHost: PagerHost
     private lateinit var pageDots: PageDots
-    private lateinit var aiBar: View
     private lateinit var toolBar: View
-    private var currentPage = 0
+    private lateinit var growthPanel: GrowthPanel
+    private lateinit var aiPanel: AiChatPanel
+    private var currentPage = 1
     /** 从桌面小部件点进来的那一条（页面没就绪时先记住，就绪后再滚过去） */
     private var pendingWidgetStamp: String? = null
     
@@ -187,7 +188,11 @@ class MainActivity : AppCompatActivity() {
     private fun dockSignature(): String =
         HomeDock.ALL_SLOTS.joinToString("|") { HomeDock.slot(this, it) }
     companion object {
-        
+        /** 三页序号（v2.9）：左=成长 / 中=日志（启动落点）/ 右=知了 */
+        private const val PAGE_GROWTH = 0
+        private const val PAGE_LOG = 1
+        private const val PAGE_AI = 2
+
 /** 图片长边上限（px）：压完单张100~200KB，兼顾清晰度与存储占*/
         private const val IMAGE_MAX_EDGE = 1600
         private const val IMAGE_JPEG_QUALITY = 85
@@ -256,26 +261,30 @@ class MainActivity : AppCompatActivity() {
     private fun dpx(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     /**
-     * 三页容器（v2.8）：日志 / AI / 工具。
+     * 三页容器（v2.9）：**左=成长记录 ｜ 中=日志 ｜ 右=知了**。
      *
-     * 三条硬约束：
-     *  1. **三页常驻**：不销毁任何一页（销毁会重建 WebView，正文弹回顶部）。
-     *  2. **只在边缘 16dp 起手翻页**：中间区域全交给 WebView（选字用）。
-     *  3. **右缘让路**：右下角 3 个悬浮键压着右缘，那一段高度带直接放行，
-     *     否则点「＋/🏷/☑」会被当成翻页手势。
+     * 用户原话：「正文在主页中间，左右滑才是」「不要这样列出来几项，
+     * 那我还不如直接点菜单打开呢」—— 所以：
+     *  - 日志页放在**中间**（index 1），启动就停在这一页，左右各一边；
+     *  - 左右两页都是**真内容**，不是入口按钮列表：
+     *    左页 = 成长记录（今日进度 / 累计 / 本组 5 格 / 最近 14 天）
+     *    右页 = 知了（真对话，带输入框和流式输出）
+     *
+     * 硬约束（v2.8 定的，别动）：
+     *  1. 三页常驻不销毁（销毁会重建 WebView，正文弹回顶部）。
+     *  2. 只在边缘 16dp 起手翻页，中间交给 WebView 选字。
+     *  3. 右缘让路：右下角悬浮键所在高度带不接管手势。
      */
     private fun setupPager() {
         pagerHost = findViewById(R.id.pager_host)
         pageDots = findViewById(R.id.page_dots)
-        aiBar = findViewById(R.id.ai_bar)
         toolBar = findViewById(R.id.tool_bar)
 
         pageDots.count = pagerHost.pageCount
-        pageDots.selected = 0
+        pageDots.selected = PAGE_LOG
         pageDots.onDotClick = { page -> pagerHost.setCurrentPage(page, true) }
 
         pagerHost.edgeBlock = { x, y ->
-            // 右侧键列：用它在容器里的可见矩形判断（不在同一条 UI 树也无所谓，取屏幕坐标相减）
             val hostLoc = IntArray(2)
             val sideLoc = IntArray(2)
             pagerHost.getLocationOnScreen(hostLoc)
@@ -285,48 +294,52 @@ class MainActivity : AppCompatActivity() {
             x >= sideLeft && y >= sideTop
         }
 
+        // ---- 左页：成长记录 ----
+        growthPanel = GrowthPanel(this) { openCalendarPage() }
+        growthPanel.initPanel()
+        findViewById<android.widget.FrameLayout>(R.id.page_growth).addView(
+            growthPanel,
+            android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        // ---- 右页：知了（真对话） ----
+        aiPanel = AiChatPanel(this)
+        aiPanel.initPanel()
+        findViewById<android.widget.FrameLayout>(R.id.page_ai).addView(
+            aiPanel,
+            android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
         pagerHost.onPageChanged = { page ->
             currentPage = page
             pageDots.selected = page
-            // 每页自己的底栏：只切 visibility，不增删 View（增删会重排 WebView）
-            bottomBar.visibility = if (page == 0) View.VISIBLE else View.GONE
-            aiBar.visibility = if (page == 1) View.VISIBLE else View.GONE
-            toolBar.visibility = if (page == 2) View.VISIBLE else View.GONE
-            // 右侧悬浮键只属于日志页
-            sideActions.visibility = if (page == 0) {
+            // 中间页才有格式键；左右两页只留 ☰ + 回日志
+            bottomBar.visibility = if (page == PAGE_LOG) View.VISIBLE else View.GONE
+            toolBar.visibility = if (page == PAGE_LOG) View.GONE else View.VISIBLE
+            sideActions.visibility = if (page == PAGE_LOG) {
                 if (HomeDock.SIDE_SLOTS.all { HomeDock.slot(this, it) == HomeDock.NONE }) View.GONE
                 else View.VISIBLE
             } else {
                 View.GONE
             }
-            if (page != 0) {
+            if (page == PAGE_GROWTH) growthPanel.refresh()
+            if (page != PAGE_LOG) {
                 if (drawerOpen) closeDrawer()
                 tagPopup?.dismiss()
             }
         }
 
-        // ---- 第②页：AI 轻量入口 ----
-        findViewById<Button>(R.id.btn_ai_open).setOnClickListener { openAssistant() }
-        findViewById<Button>(R.id.btn_ai_web2).setOnClickListener { openChatBlank() }
-        val aiQuick = findViewById<EditText>(R.id.et_ai_quick)
-        fun sendQuick() {
-            val text = aiQuick.text?.toString()?.trim().orEmpty()
-            aiQuick.setText("")
-            if (text.isEmpty()) openAssistant() else AiChatActivity.openSnippet(this, text)
-        }
-        findViewById<Button>(R.id.btn_ai_send).setOnClickListener { sendQuick() }
-        aiQuick.setOnEditorActionListener { _, _, _ -> sendQuick(); true }
-
-        // ---- 第③页：工具 ----
-        findViewById<Button>(R.id.btn_tool_todo).setOnClickListener { toggleTodoPanel() }
-        findViewById<Button>(R.id.btn_tool_calendar).setOnClickListener { openCalendarPage() }
-        findViewById<Button>(R.id.btn_tool_sample).setOnClickListener { openCalendarPage() }
-        findViewById<Button>(R.id.btn_tool_search).setOnClickListener {
-            pagerHost.setCurrentPage(0, true)
-            toggleSearchBar()
-        }
         findViewById<Button>(R.id.btn_tool_drawer).setOnClickListener { toggleDrawer() }
-        findViewById<Button>(R.id.btn_tool_back).setOnClickListener { pagerHost.setCurrentPage(0, true) }
+        findViewById<Button>(R.id.btn_tool_back).setOnClickListener { pagerHost.setCurrentPage(PAGE_LOG, true) }
+
+        // 启动就停在中间（日志页）。三页常驻所以这个 scroll 只是一次布局内的位移
+        pagerHost.post { pagerHost.setCurrentPage(PAGE_LOG, false) }
     }
 
     private fun setupEditor() {
@@ -872,7 +885,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.bottom_divider).setBackgroundColor(p.border)
         // v2.8：翻页圆点跟主题色；三条底栏也统一白底
         pageDots.applyAccent(p.accent)
-        aiBar.setBackgroundColor(p.surface)
         toolBar.setBackgroundColor(p.surface)
         editor.setBackgroundColor(p.editorBg)
         // 待办面板与它的标题也跟着主题
@@ -1468,7 +1480,7 @@ class MainActivity : AppCompatActivity() {
             pendingWidgetStamp = stamp
             return
         }
-        pagerHost.setCurrentPage(0, true)
+        pagerHost.setCurrentPage(PAGE_LOG, true)
         val safe = stamp.replace("\\", "\\\\").replace("'", "\\'")
         val js = """
             (function(){
@@ -1495,8 +1507,8 @@ class MainActivity : AppCompatActivity() {
             searchBar.visibility == View.VISIBLE -> closeSearch()
             drawerOpen -> closeDrawer()
             todoPanelOpen -> closeTodoPanel()
-            // v2.8：在 AI / 工具页按返回，先回日志页（不然「返回」等于直接退出）
-            currentPage != 0 -> pagerHost.setCurrentPage(0, true)
+            // v2.8：在 AI / 成长页按返回，先回日志页（不然「返回」等于直接退出）
+            currentPage != PAGE_LOG -> pagerHost.setCurrentPage(PAGE_LOG, true)
             else -> moveTaskToBack(true)
         }
     }

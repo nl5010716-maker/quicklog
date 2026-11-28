@@ -65,7 +65,7 @@ object HomeDock {
         Action("todo", "待办集面板", "☑"),
         Action("add_todo", "加一条待办", "＋"),
         Action("calendar", "日历 / 采样成长", "📅"),
-        Action("ai", "AI 助手", "🤖"),
+        Action("ai", "知了（AI 对话）", "🫧"),
         Action("backup", "备份与恢复", "💾"),
         Action("export", "导出 Word", "📄"),
         Action("settings", "设置", "⚙"),
