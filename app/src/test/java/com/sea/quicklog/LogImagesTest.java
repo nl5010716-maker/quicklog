@@ -46,8 +46,9 @@ public class LogImagesTest {
         assertTrue(out.contains("<div class=\"ql-entry\">旧日志 &amp; 原文</div>\n"));
         assertTrue(out.contains("class=\"ql-fl\""));
         assertTrue(out.contains("style=\"width:25%\""));
-        assertTrue(out.contains("data-file-src=\"" + src + "\""));
-        assertTrue(out.contains("src=\"data:image/png;base64,"));
+        assertTrue(out.contains(" data-file-src=\"" + src + "\""));
+        assertTrue(out.contains(" src=\"data:image/png;base64,"));
+        assertFalse(out.contains("<imgsrc"));
         assertFalse(out.contains(" src=\"" + src + "\""));
     }
 

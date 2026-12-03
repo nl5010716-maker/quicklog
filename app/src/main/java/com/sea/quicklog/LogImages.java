@@ -172,7 +172,8 @@ public final class LogImages {
         String escaped = escapeAttr(value);
         if (matcher.find()) {
             StringBuilder out = new StringBuilder(tag);
-            out.replace(matcher.start(), matcher.end(), name + "=\"" + escaped + "\"");
+            // matcher 包含属性前的一个空白，替换时补回来，避免生成 <imgsrc=...>
+            out.replace(matcher.start(), matcher.end(), " " + name + "=\"" + escaped + "\"");
             return out.toString();
         }
         int close = tag.endsWith("/>") ? tag.length() - 2 : tag.length() - 1;
