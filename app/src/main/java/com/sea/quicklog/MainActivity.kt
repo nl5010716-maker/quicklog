@@ -179,8 +179,8 @@ class MainActivity : AppCompatActivity() {
 /** 选图后是「插入新图」还是「替换长按选中的那张图*/
     private var replacingImage = false
     
-/** 图片都存这里（跟着存储位置设置走），日HTML 里只file:// 引用，不内嵌 base64 */
-    private val imagesDir: File by lazy { Storage.imagesDir(this) }
+/** 图片文件仍保存在这里（跟着存储位置设置走）；HTML 中同时内嵌一份便携副本 */
+    private val imagesDir: File get() = Storage.imagesDir(this)
 
     /** v2.7：从设置页回来时，判断布局/文件位置有没有变过（null = 刚启动，不算变化） */
     private var lastDockSignature: String? = null
@@ -270,10 +270,10 @@ class MainActivity : AppCompatActivity() {
      *    左页 = 成长记录（今日进度 / 累计 / 本组 5 格 / 最近 14 天）
      *    右页 = 知了（真对话，带输入框和流式输出）
      *
-     * 硬约束（v2.8 定的，别动）：
+     * 硬约束：
      *  1. 三页常驻不销毁（销毁会重建 WebView，正文弹回顶部）。
-     *  2. 只在边缘 16dp 起手翻页，中间交给 WebView 选字。
-     *  3. 右缘让路：右下角悬浮键所在高度带不接管手势。
+     *  2. 全屏横向滑动翻页，光标位置由系统输入栏的长按操作负责。
+     *  3. 右下角悬浮键所在区域让路，点按不被翻页抢走。
      */
     private fun setupPager() {
         pagerHost = findViewById(R.id.pager_host)
@@ -284,14 +284,18 @@ class MainActivity : AppCompatActivity() {
         pageDots.selected = PAGE_LOG
         pageDots.onDotClick = { page -> pagerHost.setCurrentPage(page, true) }
 
-        pagerHost.edgeBlock = { x, y ->
-            val hostLoc = IntArray(2)
-            val sideLoc = IntArray(2)
-            pagerHost.getLocationOnScreen(hostLoc)
-            sideActions.getLocationOnScreen(sideLoc)
-            val sideLeft = (sideLoc[0] - hostLoc[0]).toFloat() - dpx(8)
-            val sideTop = (sideLoc[1] - hostLoc[1]).toFloat() - dpx(8)
-            x >= sideLeft && y >= sideTop
+        pagerHost.touchBlock = { x, y ->
+            if (currentPage != PAGE_LOG || sideActions.visibility != View.VISIBLE) {
+                false
+            } else {
+                val hostLoc = IntArray(2)
+                val sideLoc = IntArray(2)
+                pagerHost.getLocationOnScreen(hostLoc)
+                sideActions.getLocationOnScreen(sideLoc)
+                val sideLeft = (sideLoc[0] - hostLoc[0]).toFloat() - dpx(8)
+                val sideTop = (sideLoc[1] - hostLoc[1]).toFloat() - dpx(8)
+                x >= sideLeft && y >= sideTop
+            }
         }
 
         // ---- 左页：成长记录 ----
@@ -1223,8 +1227,9 @@ class MainActivity : AppCompatActivity() {
         // 磁盘正文要被整篇替换（首次进/ 从备份恢复）：条目数缓存作废，下次保存重新数
         diskEntryCount = -1
         val saved = if (logFile.exists()) logFile.readText() else ""
+        // 旧日志的 file:// 图片在加载时升级成内嵌图片；原路径留在 data-file-src，内容不丢
         // 只在磁盘正文确实为空时才以一条时间戳开
-        val html = if (saved.isBlank()) entryHtml() else saved
+        val html = if (saved.isBlank()) entryHtml() else portableHtml(saved)
         editor.setHtmlChunked(html) {
             editor.post {
                 applyAppearance()
@@ -1381,7 +1386,9 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             val tmp = Storage.tmp(this, "log.html.tmp")
-            tmp.writeText(html)
+            // 保存/导出的 HTML 都带图片字节，拷成单个文件后仍能显示
+            val portable = portableHtml(html)
+            tmp.writeText(portable)
             // .bak 是原子替换之外的第二道保险：一分钟留一份就够，不必跟着每次输入整份复制
             val now = System.currentTimeMillis()
             if (now - lastBakCopyAt > 60_000L && logFile.exists() && logFile.length() > 0L) {
@@ -1400,7 +1407,7 @@ class MainActivity : AppCompatActivity() {
                 tmp.delete()
             }
             diskEntryCount = newEntries
-            cleanOrphanImagesAsync(html)
+            cleanOrphanImagesAsync(portable)
             val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             saveState.setTextColor(pal().textSub)
             saveState.text = getString(R.string.saved_at, time)
@@ -2155,15 +2162,16 @@ class MainActivity : AppCompatActivity() {
             replacingImage = false
             return
         }
-        val url = fileUrl(img.file)
+        val fileSrc = fileUrl(img.file)
+        val url = runCatching { LogImages.toDataUri(img.file.readBytes()) }.getOrNull() ?: fileSrc
         if (replacingImage) {
-            // 替换长按选中的那张图（版式保持不变）
-            editor.updateImage(url, "")
+            // 替换长按选中的那张图（版式保持不变），同时记录原文件路径供旧版复用
+            editor.updateImage(url, "", fileSrc)
             editor.setImageNaturalSize(img.width, img.height)
         } else {
             // 新图默认「靠25%」：会在条目内另起一行插—绝不会把上面的日期顶掉，
             // 之后在它旁边写字会自动绕排，回车也留在图片旁
-            val html = buildImageHtml(url, img.width, img.height, "left")
+            val html = buildImageHtml(url, img.width, img.height, "left", fileSrc)
             editor.evaluateJavascript("RE.insertImageAtCaret(${JSONObject.quote(html)})", null)
             editor.postDelayed({ editor.evaluateJavascript("RE.adjustFloatMargins()", null) }, 350)
         }
@@ -2195,15 +2203,22 @@ class MainActivity : AppCompatActivity() {
  * 图片 HTML：宽度用百分比（换屏幕自动适配），data-ow/oh 存原始像素供导出 Word 算长宽比    
  * 靠左/靠右：float，文字贴着图片绕排（图片多高就绕几行）    
  * 独占一行：display:block，文字只在图片下方     */
-    private fun buildImageHtml(url: String, w: Int, h: Int, mode: String): String {
+    private fun buildImageHtml(
+        url: String,
+        w: Int,
+        h: Int,
+        mode: String,
+        fileSrc: String? = null
+    ): String {
+        val legacy = if (fileSrc.isNullOrBlank()) "" else " data-file-src=\"$fileSrc\""
         return when (mode) {
-            "right" -> "<img data-float=\"right\" class=\"ql-fr\" src=\"$url\" " +
+            "right" -> "<img data-float=\"right\" class=\"ql-fr\" src=\"$url\"$legacy " +
                 "style=\"float:right;width:$FLOAT_IMAGE_WIDTH;margin:3px 0 6px 12px\" " +
                 "data-ow=\"$w\" data-oh=\"$h\">&#8203;"
-            "none" -> "<img data-float=\"none\" class=\"ql-own\" src=\"$url\" " +
+            "none" -> "<img data-float=\"none\" class=\"ql-own\" src=\"$url\"$legacy " +
                 "style=\"display:block;width:${displayPercent(w)};margin:6px 0 8px\" " +
                 "data-ow=\"$w\" data-oh=\"$h\">"
-            else -> "<img data-float=\"left\" class=\"ql-fl\" src=\"$url\" " +
+            else -> "<img data-float=\"left\" class=\"ql-fl\" src=\"$url\"$legacy " +
                 "style=\"float:left;width:$FLOAT_IMAGE_WIDTH;margin:3px 12px 6px 0\" " +
                 "data-ow=\"$w\" data-oh=\"$h\">&#8203;"
         }
@@ -2217,10 +2232,41 @@ class MainActivity : AppCompatActivity() {
         return String.format(Locale.US, "%.1f%%", pct)
     }
     private fun fileUrl(f: File) = "file://" + f.absolutePath
+
+    /** 当前目录 + 三种历史存储位置，兼容旧日志在搬家后仍能按文件名找到图片 */
+    private fun imageRoots(): List<File> = listOf(
+        imagesDir,
+        File(Storage.dirFor(this, Storage.MODE_INTERNAL), "images"),
+        File(Storage.dirFor(this, Storage.MODE_APPDATA), "images"),
+        File(Storage.dirFor(this, Storage.MODE_DOWNLOAD), "images")
+    ).distinctBy { it.absolutePath }
+
+    /** data URI 直接解码；旧 file:// 路径按当前位置和历史 images 目录恢复 */
+    private fun loadLogImage(src: String): ByteArray? {
+        LogImages.decodeDataUri(src)?.let { return it }
+        return try {
+            val roots = imageRoots()
+            val file = LogImages.resolveFile(src, logFile, roots) ?: return null
+            val allowed = (roots + File(logFile.parentFile, "images"))
+                .map { it.canonicalFile }
+                .distinctBy { it.path }
+            val canonical = file.canonicalFile
+            if (allowed.any { canonical.path.startsWith(it.path + File.separator) }) {
+                file.readBytes()
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun portableHtml(html: String): String =
+        LogImages.embedImages(html) { src -> loadLogImage(src) }
     
 /**    
- * 把相册里的图压成 JPEG 存进私有目录：只留一份压缩副本，不复制原图、不内嵌 base64    
- * 这样日志 HTML 一直很小，也不会在缓存里堆临时文件     */
+ * 把相册里的图压成 JPEG 存进图片目录；HTML 中内嵌同一份字节，文件副本留给旧版和备份复用。
+ * 这样日志 HTML 单个文件也能带图，不会再依赖手机里的绝对路径。 */
     private fun importImage(uri: Uri): ImportedImage? {
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -2377,25 +2423,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
     
-/** 导出时按 file:// 路径把图片读出来嵌进 docx；只允许读自己的图片目录 */
-    private val docxImageProvider = DocxExporter.ImageProvider { src ->
-        try {
-            val f = File(src.removePrefix("file://"))
-            if (f.exists() && f.canonicalPath.startsWith(imagesDir.canonicalPath + File.separator)) {
-                f.readBytes()
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            null
-        }
-    }
+/** 导出时优先读取 HTML 内嵌图片，旧 file:// 图片按历史目录恢复 */
+    private val docxImageProvider = DocxExporter.ImageProvider { src -> loadLogImage(src) }
     private fun doExport(uri: Uri) {
         withHtml { html ->
             try {
-                val bytes = DocxExporter.export(html, docxImageProvider)
+                val portable = portableHtml(html)
+                val bytes = DocxExporter.export(portable, docxImageProvider)
                 contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                toast("已导出 Word 文档")
+                toast("已导出 Word 文档（含图片）")
             } catch (e: Exception) {
                 toast("导出失败：${e.message}")
             }

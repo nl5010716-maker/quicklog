@@ -719,7 +719,8 @@ RE.editor.addEventListener('touchstart', function(e) {
         RE.imagePressTimer = null;
         RE.currentEditingImage = img;
         RE.highlightImage(img);
-        RE.notifyImage('open', img.getAttribute('src'), RE.imagePercent(img), RE.imageFloat(img));
+        // 图片可能是 data URI，不能把整段 base64 塞进回调 URL；宿主只用到 action/宽度/排版
+        RE.notifyImage('open', img.getAttribute('data-file-src') || '', RE.imagePercent(img), RE.imageFloat(img));
     }, RE.IMAGE_LONG_PRESS_MS);
 }, {passive: true});
 
@@ -734,10 +735,13 @@ RE.editor.addEventListener('click', function(e) {
 });
 
 // 换图（对应 ZSS 的 zss_editor.updateImage）
-RE.updateImage = function(src, alt) {
+RE.updateImage = function(src, alt, fileSrc) {
     var img = RE.currentEditingImage;
     if (!img) return false;
     img.setAttribute('src', src);
+    if (fileSrc !== undefined && fileSrc !== null && fileSrc !== '') {
+        img.setAttribute('data-file-src', fileSrc);
+    }
     if (alt !== undefined && alt !== null) {
         img.setAttribute('alt', alt);
     }

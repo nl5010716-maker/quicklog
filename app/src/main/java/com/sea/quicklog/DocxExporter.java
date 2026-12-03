@@ -76,12 +76,12 @@ public final class DocxExporter {
     /** 96dpi 下 1px = 9525 EMU */
     private static final long EMU_PER_PX = 9525L;
 
-    /** 入口：编辑器 HTML → docx 字节流（不含图片） */
+    /** 入口：编辑器 HTML → docx 字节流；HTML 里已内嵌的 data URI 图片也会打进文档 */
     public static byte[] export(String html) {
         return export(html, null);
     }
 
-    /** 入口：编辑器 HTML → docx 字节流；给了 provider 就把 <img> 一起嵌进文档 */
+    /** 入口：编辑器 HTML → docx 字节流；provider 读 file://，data URI 可直接解码 */
     public static byte[] export(String html, ImageProvider provider) {
         StringBuilder body = new StringBuilder();
         Element root = Jsoup.parseBodyFragment(html == null ? "" : html).body();
@@ -435,13 +435,15 @@ public final class DocxExporter {
 
         /** 生成图片的 drawing；取不到图或尺寸时返回 null（正文里跳过这张图） */
         String drawing(Element img) {
-            if (provider == null) return null;
             String src = img.attr("src");
             if (src.isEmpty()) return null;
 
             Integer idx = indexBySrc.get(src);
             if (idx == null) {
-                byte[] data = provider.load(src);
+                byte[] data = provider == null ? null : provider.load(src);
+                if (data == null || data.length == 0) {
+                    data = LogImages.decodeDataUri(src);
+                }
                 if (data == null || data.length == 0) return null;
                 int[] natural = readImageSize(data);
                 if (natural == null) return null;

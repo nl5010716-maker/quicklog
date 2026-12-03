@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -250,6 +251,21 @@ public class DocxExporterTest {
         assertNotNull(entries.get("word/media/image1.png"));
         assertTrue(entries.get("[Content_Types].xml").contains("image/png"));
         assertTrue(entries.get("word/document.xml").contains("<w:drawing>"));
+    }
+
+    @Test
+    public void testExportEmbedsDataUriWithoutProvider() throws Exception {
+        byte[] jpeg = fakeJpeg(320, 240);
+        String dataUri = "data:image/jpeg;base64,"
+                + Base64.getEncoder().encodeToString(jpeg);
+        String html = "<div>便携日志</div><div><img src=\"" + dataUri
+                + "\" style=\"width:50%\" data-file-src=\"file:///old/images/img1.jpg\"></div>";
+        Map<String, String> entries = allEntries(DocxExporter.export(html));
+
+        assertNotNull(entries.get("word/media/image1.jpeg"));
+        assertTrue(entries.get("word/document.xml").contains("便携日志"));
+        assertTrue(entries.get("word/document.xml").contains("<w:drawing>"));
+        assertTrue(entries.get("word/_rels/document.xml.rels").contains("media/image1.jpeg"));
     }
 
     @Test

@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -15,21 +14,19 @@ import android.widget.Scroller
 import kotlin.math.abs
 
 /**
- * 主页三页容器（v2.8）：日志 / AI / 工具，左右边缘起手翻页。
+ * 主页三页容器（v2.9）：成长 / 日志 / 知了，全屏横向滑动翻页。
  *
  * ## 为什么自己写，不用 ViewPager2
  * `ViewPager2` 默认会销毁离得远的页 —— 第①页是 WebView，一旦销毁重建，
  * 正文会弹回顶部、光标和滚动位置全丢（v2.7 第一版就死在这上面）。
  * 这个容器**三页常驻**，翻页只是 `scrollTo`，任何一页都不会被 detach。
  *
- * ## 为什么只在边缘 16dp 接管
- * 中间区域必须完全交给 WebView：横向拖动在正文里是「长按后选字」的延伸，
- * 普通横划不该翻页（v2.2「右滑出待办面板」就是被 WebView 吃掉触摸才失败的，
- * 这次反过来 —— 只在边缘接管，中间一律放行）。
+ * ## 全屏左右滑
+ * 手机正文的光标位置由系统「点输入栏 → 长按移动光标」负责，不需要 App 占着中间划屏。
+ * 因此这里不再限制起手位置：任意位置横向拖动都翻页，纵向滚动仍交给页面自己。
  *
- * ## 右侧悬浮键
- * 右下角 3 个悬浮键（＋/🏷/☑）压在右缘上，那一段高度带不能起手；
- * 由宿主通过 [edgeBlock] 告诉容器「这个点属于按键」，容器直接放行。
+ * ## 悬浮键
+ * 右下角 3 个悬浮键（＋/🏷/☑）仍由宿主通过 [touchBlock] 标出，点按不被翻页抢走。
  */
 class PagerHost @JvmOverloads constructor(
     context: Context,
@@ -39,11 +36,11 @@ class PagerHost @JvmOverloads constructor(
     /** 翻到某页（动画结束后也会回调一次，宿主据此切底栏/圆点） */
     var onPageChanged: ((Int) -> Unit)? = null
 
-    /** 长按选字时由宿主关掉，避免「选中文字顺手滑页」 */
+    /** 宿主需要临时保留页面手势时可关掉翻页 */
     var swipeEnabled: Boolean = true
 
     /** 返回 true = 这个按下点属于宿主自己的控件（右侧悬浮键），不算手势 */
-    var edgeBlock: ((x: Float, y: Float) -> Boolean)? = null
+    var touchBlock: ((x: Float, y: Float) -> Boolean)? = null
 
     var currentPage: Int = 0
         private set
@@ -52,8 +49,6 @@ class PagerHost @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
 
-    /** 起手区宽度：左右各 16dp（屏幕边缘一点点，不占中间） */
-    private val edgePx = 16f * density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val minVelocity = ViewConfiguration.get(context).scaledMinimumFlingVelocity.toFloat()
 
@@ -65,10 +60,6 @@ class PagerHost @JvmOverloads constructor(
     private var downY = 0f
     private var lastX = 0f
     private var downPage = 0
-    private var downTime = 0L
-
-    /** 按下超过这么久就算「长按选字」，不再接管（选字手柄可以从行首起手） */
-    private val longPressMs = 350L
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -101,21 +92,16 @@ class PagerHost @JvmOverloads constructor(
                 downY = ev.y
                 lastX = ev.x
                 downPage = currentPage
-                downTime = SystemClock.uptimeMillis()
                 active = true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!active) return false
-                // 长按之后才移动 = 选字手柄，绝不翻页（选中文字时把页面滑走最难受）
-                if (SystemClock.uptimeMillis() - downTime > longPressMs) return false
-                val dx = ev.x - downX
-                val dy = ev.y - downY
-                if (abs(dx) <= touchSlop || abs(dx) <= abs(dy)) return false
-                // 只有「从边缘往中间划」才接管：左缘向右 → 上一页；右缘向左 → 下一页
-                val fromLeft = downX <= edgePx && dx > 0
-                val fromRight = downX >= width - edgePx && dx < 0
-                if (!fromLeft && !fromRight) return false
-                if (edgeBlock?.invoke(downX, downY) == true) return false
+                val blocked = touchBlock?.invoke(downX, downY) == true
+                // 全屏横向拖动都翻页；纵向滚动仍交给 WebView / 页面自己
+                if (!PagerGesturePolicy.shouldIntercept(
+                        downX, downY, ev.x, ev.y, touchSlop, blocked
+                    )
+                ) return false
                 // 接管：当前事件之后都进 onTouchEvent（lastX 已在 DOWN 里备好）
                 if (!scroller.isFinished) scroller.abortAnimation()
                 return true

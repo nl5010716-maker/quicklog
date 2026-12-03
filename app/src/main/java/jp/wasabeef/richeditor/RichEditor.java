@@ -643,6 +643,11 @@ public class RichEditor extends WebView {
     exec("javascript:RE.updateImage('" + url + "', '" + alt + "');");
   }
 
+  /** 换图时同时记录原文件路径，保证旧版本和备份还能复用 images/ 文件 */
+  public void updateImage(String url, String alt, String fileSrc) {
+    exec("javascript:RE.updateImage('" + url + "', '" + alt + "', '" + fileSrc + "');");
+  }
+
   public void setImageWidth(String percent) {
     exec("javascript:RE.setImageWidth('" + percent + "');");
   }
