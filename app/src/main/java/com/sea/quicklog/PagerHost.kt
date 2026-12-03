@@ -60,6 +60,7 @@ class PagerHost @JvmOverloads constructor(
     private var downY = 0f
     private var lastX = 0f
     private var downPage = 0
+    private var downBlocked = false
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -92,14 +93,15 @@ class PagerHost @JvmOverloads constructor(
                 downY = ev.y
                 lastX = ev.x
                 downPage = currentPage
+                downBlocked = touchBlock?.invoke(downX, downY) == true
                 active = true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!active) return false
-                val blocked = touchBlock?.invoke(downX, downY) == true
+                // block 只在 DOWN 时算一次，避免每个 MOVE 都调用 getLocationOnScreen
                 // 全屏横向拖动都翻页；纵向滚动仍交给 WebView / 页面自己
                 if (!PagerGesturePolicy.shouldIntercept(
-                        downX, downY, ev.x, ev.y, touchSlop, blocked
+                        downX, downY, ev.x, ev.y, touchSlop, downBlocked
                     )
                 ) return false
                 // 接管：当前事件之后都进 onTouchEvent（lastX 已在 DOWN 里备好）

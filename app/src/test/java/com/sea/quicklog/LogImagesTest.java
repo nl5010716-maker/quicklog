@@ -14,6 +14,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class LogImagesTest {
@@ -78,7 +79,7 @@ public class LogImagesTest {
     public void alreadyEmbeddedImageIsNotEncodedAgain() throws Exception {
         String dataUri = "data:image/png;base64," + Base64.getEncoder().encodeToString(png());
         String html = "<img src=\"" + dataUri + "\" data-file-src=\"file:///old/img_1.jpg\">";
-        assertEquals(html, LogImages.embedImages(html, src -> {
+        assertSame(html, LogImages.embedImages(html, src -> {
             throw new AssertionError("data URI 不应再次读取文件");
         }));
     }
@@ -111,6 +112,30 @@ public class LogImagesTest {
         assertEquals(image.getCanonicalFile(), LogImages.resolveFile(
                 "images/img_1.jpg", log, Arrays.asList(images)
         ).getCanonicalFile());
+    }
+
+    @Test
+    public void editorHtmlUsesLightweightFileReferenceWhenAvailable() {
+        String dataUri = "data:image/png;base64," + Base64.getEncoder().encodeToString(png());
+        String html = "<img src=\"" + dataUri + "\" data-file-src=\"file:///old/img_1.png\" style=\"width:25%\">";
+        String out = LogImages.forEditor(html, src -> src.equals("file:///old/img_1.png"));
+        assertTrue(out.contains(" src=\"file:///old/img_1.png\""));
+        assertTrue(out.contains("data-file-src=\"file:///old/img_1.png\""));
+        assertFalse(out.contains("data:image/png;base64,"));
+    }
+
+    @Test
+    public void editorHtmlKeepsEmbeddedImageWhenFileIsMissing() {
+        String dataUri = "data:image/png;base64," + Base64.getEncoder().encodeToString(png());
+        String html = "<img src=\"" + dataUri + "\" data-file-src=\"file:///gone/img_1.png\">";
+        assertEquals(html, LogImages.forEditor(html, src -> false));
+    }
+
+    @Test
+    public void editorHtmlWithoutLegacyPathStaysEmbedded() {
+        String dataUri = "data:image/png;base64," + Base64.getEncoder().encodeToString(png());
+        String html = "<img src=\"" + dataUri + "\">";
+        assertEquals(html, LogImages.forEditor(html, src -> true));
     }
 
     @Test

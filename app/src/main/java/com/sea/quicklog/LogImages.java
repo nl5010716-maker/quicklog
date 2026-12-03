@@ -11,12 +11,15 @@ import java.util.regex.Pattern;
  * 日志图片的可移植化工具。
  *
  * 旧版把图片以 file:///... 的绝对路径写进 log.html，路径在换存储位置、换手机或拷到电脑后
- * 就失效。这里在保存/导出时把能读到的图片转成 data URI（直接嵌进 HTML 的图片字节），
- * 同时把原路径保留在 data-file-src，保证旧版本、旧备份和 images/ 目录仍可复用。
+ * 就失效。这里只在导出时把能读到的图片临时转成 data URI（直接嵌进 HTML 的图片字节），
+ * 同时把原路径保留在 data-file-src。主日志和编辑器继续使用轻量 file://，不把 base64
+ * 放进每次自动保存和打字的主路径。
  */
 public final class LogImages {
 
     private static final Pattern IMG_TAG = Pattern.compile("<img\\b[^>]*>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FILE_IMG_SRC = Pattern.compile(
+            "(?i)<img\\b[^>]*\\ssrc\\s*=\\s*([\"'])(?!data:)[^\"']+\\1");
     private static final Pattern DATA_URI = Pattern.compile(
             "(?is)^data:image/[a-z0-9.+-]+;base64,(.*)$");
 
@@ -27,12 +30,19 @@ public final class LogImages {
         byte[] load(String src);
     }
 
+    /** 编辑器加载时判断旧图片文件是否还能找到；找不到就继续用内嵌图片显示。 */
+    public interface FileChecker {
+        boolean exists(String src);
+    }
+
     /**
      * 把 HTML 中能读取的 file:// 图片内嵌为 data URI。
      * 只改 img 标签，其它正文字节原样保留；没有图片需要变化时直接返回原字符串。
      */
     public static String embedImages(String html, Loader loader) {
         if (html == null || html.isEmpty() || loader == null) return html;
+        // 新日志的图片已经是 data URI：快速返回，不在每次保存时复制整篇 base64 正文
+        if (!FILE_IMG_SRC.matcher(html).find()) return html;
         Matcher tags = IMG_TAG.matcher(html);
         // Android 26 只有 StringBuffer 版 appendReplacement/appendTail；StringBuilder 版是 API 34
         StringBuffer out = new StringBuffer(html.length() + 256);
@@ -40,6 +50,33 @@ public final class LogImages {
         while (tags.find()) {
             String oldTag = tags.group();
             String newTag = embedTag(oldTag, loader);
+            if (!oldTag.equals(newTag)) changed = true;
+            tags.appendReplacement(out, Matcher.quoteReplacement(newTag));
+        }
+        tags.appendTail(out);
+        return changed ? out.toString() : html;
+    }
+
+    /**
+     * 给编辑器用的轻量 HTML：data URI 图片恢复成 file:// 引用，避免 base64 常驻 WebView DOM。
+     * 只有旧文件仍存在时才替换；文件缺失就保留内嵌图片，照常显示。
+     */
+    public static String forEditor(String html, FileChecker checker) {
+        if (html == null || html.isEmpty() || checker == null) return html;
+        if (html.indexOf("data:image/") < 0) return html;
+        Matcher tags = IMG_TAG.matcher(html);
+        StringBuffer out = new StringBuffer(html.length() + 256);
+        boolean changed = false;
+        while (tags.find()) {
+            String oldTag = tags.group();
+            String src = unescapeAttr(getAttr(oldTag, "src"));
+            String newTag = oldTag;
+            if (isDataUri(src)) {
+                String fileSrc = unescapeAttr(getAttr(oldTag, "data-file-src"));
+                if (!fileSrc.isEmpty() && checker.exists(fileSrc)) {
+                    newTag = setAttr(oldTag, "src", fileSrc);
+                }
+            }
             if (!oldTag.equals(newTag)) changed = true;
             tags.appendReplacement(out, Matcher.quoteReplacement(newTag));
         }
