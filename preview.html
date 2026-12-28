@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>个人运行日志 · 界面示意</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    background: linear-gradient(180deg, #eaf1ff 0%, #f7f8fb 55%, #eef2f9 100%);
+    color: #1f2329;
+    padding: 34px 40px 40px;
+    min-width: 1100px;
+  }
+  .head { text-align: center; margin-bottom: 26px; }
+  .head h1 { font-size: 26px; font-weight: 700; letter-spacing: .5px; }
+  .head p { font-size: 14px; color: #6b7280; margin-top: 8px; }
+  .row { display: flex; gap: 30px; justify-content: center; align-items: flex-start; }
+  .unit { width: 310px; }
+  .cap { text-align: center; font-size: 15px; font-weight: 600; color: #374151; margin-bottom: 12px; }
+  .cap span { font-weight: 400; color: #8a9099; font-size: 12px; margin-left: 6px; }
+  .phone {
+    width: 310px; height: 634px;
+    background: #f5f6f8;
+    border: 8px solid #23262d;
+    border-radius: 34px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 18px 40px rgba(30,50,90,.16);
+    display: flex; flex-direction: column;
+  }
+  .status { height: 34px; padding: 8px 16px 0; font-size: 11px; color: #333; display: flex; justify-content: space-between; align-items: center; }
+  .status .icons { letter-spacing: 2px; font-size: 10px; }
+  .status .bat { border: 1px solid #555; border-radius: 3px; padding: 0 3px; font-size: 9px; }
+  .dots { height: 18px; display: flex; justify-content: center; align-items: center; gap: 6px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1; display: block; }
+  .dots i.on { background: #3478f6; }
+  .bar {
+    height: 54px; background: #fff; border-top: 1px solid #e6e8ec;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; flex-shrink: 0;
+  }
+  .menu { font-size: 20px; color: #333; line-height: 1; }
+  .bar-title { font-size: 14px; font-weight: 600; color: #222; }
+  .saved { position: absolute; left: 14px; bottom: 78px; font-size: 10px; color: #a1a6b0; }
+
+  /* 写日志页 */
+  .writer { flex: 1; padding: 14px 12px 0 12px; overflow: hidden; position: relative; background: #fff; }
+  .entry { border-bottom: 1px solid #eceef2; padding: 0 2px 12px; margin-bottom: 12px; font-size: 13px; line-height: 1.65; }
+  .ts { color: #98a0ab; font-size: 12px; margin-right: 4px; }
+  .ok { color: #22a06b; font-weight: 700; margin-right: 3px; }
+  .bang { color: #e5484d; font-weight: 700; margin-right: 3px; }
+  .floats { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .floats div { width: 36px; height: 36px; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .dock { display: flex; align-items: center; gap: 6px; height: 54px; background: #fff; border-top: 1px solid #e6e8ec; padding: 0 9px; flex-shrink: 0; }
+  .seg { border: 1px solid #e0e3e9; border-radius: 10px; display: flex; overflow: hidden; height: 34px; }
+  .seg b { font-size: 12px; font-weight: 500; padding: 0 7px; display: flex; align-items: center; color: #555; }
+  .seg b.on { background: #3478f6; color: #fff; }
+  .chip { border: 1px solid #e0e3e9; border-radius: 10px; height: 34px; padding: 0 8px; font-size: 12px; display: flex; align-items: center; color: #444; white-space: nowrap; }
+  .newlog { background: #3478f6; color: #fff; border-radius: 10px; height: 34px; padding: 0 8px; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 3px; flex: 1; justify-content: center; white-space: nowrap; }
+
+  /* AI 页 */
+  .chat { flex: 1; padding: 14px 12px; overflow: hidden; display: flex; flex-direction: column; gap: 12px; }
+  .me { align-self: flex-end; background: #3478f6; color: #fff; border-radius: 14px 14px 3px 14px; padding: 10px 13px; font-size: 13px; max-width: 88%; }
+  .ai { background: #fff; border: 1px solid #e7e9ee; border-radius: 14px; padding: 12px 13px; font-size: 12.5px; line-height: 1.6; }
+  .ai p + p { margin-top: 8px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .dot.r { background: #ef5350; } .dot.g { background: #66bb6a; } .dot.y { background: #f5b82e; }
+  .hint { font-size: 10px; color: #a1a6b0; margin-top: 2px; }
+  .ask { display: flex; gap: 8px; align-items: center; padding: 8px 12px 10px; background: #f5f6f8; }
+  .ask input { flex: 1; height: 38px; border: 1px solid #e0e3e9; border-radius: 12px; background: #fff; padding: 0 12px; font-size: 12px; color: #8a9099; font-family: inherit; }
+  .send { background: #3478f6; color: #fff; border: 0; border-radius: 12px; height: 38px; padding: 0 16px; font-size: 13px; font-weight: 600; font-family: inherit; }
+
+  /* 成长记录页 */
+  .grow { flex: 1; padding: 18px 14px; overflow: hidden; }
+  .grow h2 { font-size: 20px; font-weight: 700; margin-bottom: 14px; }
+  .card { background: #fff; border: 1px solid #e7e9ee; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .card .t { font-size: 14px; font-weight: 600; }
+  .card .s { font-size: 12px; color: #8a9099; margin-top: 8px; }
+  .slots { display: flex; gap: 7px; margin-top: 12px; }
+  .slot { flex: 1; height: 34px; border-radius: 8px; border: 1px solid #dfe3ea; background: #fafbfc; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 15px; }
+  .slot.done { background: #3478f6; border-color: #3478f6; }
+  .heat { display: flex; gap: 6px; margin-top: 12px; }
+  .heat i { flex: 1; height: 28px; border-radius: 7px; background: #a7c5fa; display: block; }
+  .heat i:nth-child(1),.heat i:nth-child(2),.heat i:nth-child(6),.heat i:nth-child(11) { background: #3478f6; }
+  .heat i:nth-child(7) { background: #f1f3f6; border: 1px solid #e5e7eb; }
+  .heat i:nth-child(3),.heat i:nth-child(4),.heat i:nth-child(5),.heat i:nth-child(8),.heat i:nth-child(9),.heat i:nth-child(10),.heat i:nth-child(12) { background: #8ab4fa; }
+  .heat i:nth-child(13),.heat i:nth-child(14) { background: #bcd2fc; }
+  .link { color: #3478f6; font-size: 12.5px; margin: 4px 0 14px 3px; }
+  .quote { font-size: 12px; color: #9aa0aa; margin-left: 3px; line-height: 1.6; }
+  .home { font-size: 9px; color: #9aa0aa; text-align: center; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>个人运行日志 · 界面示意</h1>
+    <p>三页左右滑：写日志 / 问 AI / 成长记录</p>
+  </div>
+  <div class="row">
+
+    <!-- 第 1 页：写日志 -->
+    <div class="unit">
+      <div class="cap">① 写日志 <span>随手记、改格式</span></div>
+      <div class="phone">
+        <div class="status"><span>10:05</span><span class="icons">5G ▮▮▮ <span class="bat">61</span></span></div>
+        <div class="writer">
+          <div class="entry">
+            <span class="ts">[Wed 2026-12-02 13:42:41]</span><span class="ok">✅</span><span class="bang">❗</span> 全英期预，雨课堂看，下周之前
+          </div>
+          <div class="entry">
+            <span class="ts">[Wed 2026-12-02 21:27:22]</span> 明天早上科技，能走加速<br>
+            如果荣联不能一字板就走，炸板走<br>
+            中京电子也看一下，明天是兑现还是绕完最强
+          </div>
+          <div class="entry">
+            <span class="ts">[Thu 2026-12-03 10:04:04]</span><span class="ok">✅</span> 计组这周 P293，T22
+          </div>
+          <div class="floats"><div>🫧</div><div>🏷</div><div>☑</div></div>
+        </div>
+        <div class="saved">已保存 10:05</div>
+        <div class="dots"><i></i><i class="on"></i><i></i></div>
+        <div class="dock">
+          <div class="seg"><b>小</b><b class="on">中</b><b>大</b></div>
+          <div class="chip">字色</div>
+          <div class="chip">🖼</div>
+          <div class="newlog">✏ log 新日志</div>
+          <div class="chip">☰</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 2 页：问 AI -->
+    <div class="unit">
+      <div class="cap">② 问 AI <span>读整份日志，帮理待办</span></div>
+      <div class="phone">
+        <div class="status"><span>10:05</span><span class="icons">5G ▮▮▮ <span class="bat">61</span></span></div>
+        <div class="chat">
+          <div class="me">今天回家了，所以暂时都没做什么</div>
+          <div class="ai">
+            <p>今天回家了，先歇口气没问题，但别让「回家」变成停摆的借口。</p>
+            <p><span class="dot r"></span>今晚至少挑一件做完：<br>
+            - 183 数电 5.3.3 复习<br>
+            - 185 触发器作业<br>
+            - 203 滑雪手套</p>
+            <p><span class="dot g"></span>建议顺序：先 185 → 再 183 → 睡前把 203 放包里。</p>
+            <p><span class="dot y"></span>提醒：184「规律健身」也还挂着，今天可以先定个明天的时间段。</p>
+          </div>
+          <div class="me">好</div>
+          <div class="ai"><p>那就动起来，别光「好」。<br>今晚先干 185 触发器作业，写完再碰 183。</p></div>
+        </div>
+        <div class="hint" style="padding-left:14px;">问 知了一句（它读你整份日志，不用再贴）</div>
+        <div class="ask"><input value="这周干了什么？还有哪些待办没动？" readonly><button class="send">发送</button></div>
+        <div class="dots"><i></i><i></i><i class="on"></i></div>
+        <div class="bar"><span class="menu">☰</span><span class="bar-title">回日志</span><span style="width:20px"></span></div>
+      </div>
+    </div>
+
+    <!-- 第 3 页：成长记录 -->
+    <div class="unit">
+      <div class="cap">③ 成长记录 <span>记了几笔、坚持几天</span></div>
+      <div class="phone">
+        <div class="status"><span>10:05</span><span class="icons">5G ▮▮▮ <span class="bat">61</span></span></div>
+        <div class="grow">
+          <h2>成长记录</h2>
+          <div class="card">
+            <div class="t">今天：已记 1 / 3 笔</div>
+            <div class="s">再记 2 笔就够</div>
+          </div>
+          <div class="card">
+            <div class="t">累计 14 天达标 · 已解锁 2 组</div>
+            <div class="slots"><div class="slot done">✓</div><div class="slot done">✓</div><div class="slot done">✓</div><div class="slot done">✓</div><div class="slot"></div></div>
+            <div class="s">本组 4/5（满 5 天解锁一组）</div>
+          </div>
+          <div class="card">
+            <div class="t">最近 14 天</div>
+            <div class="heat"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="s">每格一天，越深写得越多；空的是没记</div>
+          </div>
+          <div class="link">查看完整月历 ›</div>
+          <div class="quote">记录不是给别人看的，是让你知道这一天没白过。</div>
+        </div>
+        <div class="saved">已保存 10:05</div>
+        <div class="dots"><i class="on"></i><i></i><i></i></div>
+        <div class="bar"><span class="menu">☰</span><span class="bar-title">回日志</span><span style="width:20px"></span></div>
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>
